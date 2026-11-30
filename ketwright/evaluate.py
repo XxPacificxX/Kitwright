@@ -27,10 +27,10 @@ Logger = Callable[[str], None]
 
 
 def evaluate_task(task: Task, backend: Backend, max_rounds: int,
-                  run: Callable[[str], RunResult] = run_code) -> dict[str, Any]:
+                  run: Callable[[str], RunResult] = run_code, mode: str = "review") -> dict[str, Any]:
     """Run the agent on one task and grade every attempt with the hidden check."""
     start = time.perf_counter()
-    result = solve(task.prompt, backend, max_rounds=max_rounds, run=run)
+    result = solve(task.prompt, backend, max_rounds=max_rounds, run=run, mode=mode)
 
     graded = []
     for attempt in result.attempts:
@@ -46,6 +46,8 @@ def evaluate_task(task: Task, backend: Backend, max_rounds: int,
             "pass": check.passed,
             "detail": check.detail,
             "code": attempt.code,
+            "expected": attempt.expected,
+            "prediction": attempt.prediction.to_dict() if attempt.prediction else None,
         })
 
     one_shot_pass = bool(result.one_shot is not None and graded[0]["pass"])
@@ -59,6 +61,7 @@ def evaluate_task(task: Task, backend: Backend, max_rounds: int,
         "category": task.category,
         "backend": backend.name,
         "model": backend.model,
+        "mode": mode,
         "max_rounds": max_rounds,
         "one_shot_pass": one_shot_pass,
         "one_shot_detail": graded[0]["detail"] if result.one_shot is not None else "no code in the first reply",
@@ -77,7 +80,8 @@ def evaluate_task(task: Task, backend: Backend, max_rounds: int,
 
 
 def run_eval(tasks: list[Task], backend: Backend, max_rounds: int, out_dir: Path, resume: bool = False,
-             run: Callable[[str], RunResult] = run_code, log: Logger = print) -> list[dict[str, Any]]:
+             run: Callable[[str], RunResult] = run_code, log: Logger = print,
+             mode: str = "review") -> list[dict[str, Any]]:
     """Evaluate `tasks`, appending one JSON line per task to out_dir/results.jsonl."""
     out_dir.mkdir(parents=True, exist_ok=True)
     results_path = out_dir / "results.jsonl"
@@ -93,6 +97,7 @@ def run_eval(tasks: list[Task], backend: Backend, max_rounds: int, out_dir: Path
     config = {
         "backend": backend.name,
         "model": backend.model,
+        "mode": mode,
         "max_rounds": max_rounds,
         "tasks": [t.id for t in tasks],
         "started_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -104,7 +109,7 @@ def run_eval(tasks: list[Task], backend: Backend, max_rounds: int, out_dir: Path
             if task.id in done:
                 log(f"[{i}/{len(tasks)}] {task.id}: already done, skipping")
                 continue
-            record = evaluate_task(task, backend, max_rounds, run=run)
+            record = evaluate_task(task, backend, max_rounds, run=run, mode=mode)
             fh.write(json.dumps(record) + "\n")
             fh.flush()
             done[task.id] = record
@@ -196,6 +201,7 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
 
     return {
         "backend": records[0]["backend"],
+        "mode": records[0].get("mode", "review"),
         "model": records[0]["model"],
         "max_rounds": rounds,
         "n_tasks": n,
@@ -234,7 +240,8 @@ def render_markdown(s: dict[str, Any]) -> str:
         return "$0 (local)" if s["backend"] == "ollama" else f"${x:.4f}"
 
     lines = [
-        f"## {s['backend']} / {s['model']}: {s['n_tasks']} tasks, up to {s['max_rounds']} attempts",
+        f"## {s['backend']} / {s['model']} ({s.get('mode', 'review')} mode): {s['n_tasks']} tasks, "
+        f"up to {s['max_rounds']} attempts",
         "",
         "| | One-shot | Self-correcting |",
         "|---|---|---|",
@@ -251,8 +258,11 @@ def render_markdown(s: dict[str, Any]) -> str:
         "Pass rate when the agent is capped at k attempts: "
         + ", ".join(f"k={k + 1}: {x:.0%}" for k, x in enumerate(s["pass_rate_by_round_cap"])) + ".",
         "",
-        f"Self-check: the agent declared `VERDICT: DONE` on {s['self_check']['said_done']} tasks; "
-        f"{s['self_check']['said_done_but_wrong']} of those were actually wrong.",
+        (f"Self-check: the prediction matched the simulator on {s['self_check']['said_done']} tasks, which ended "
+         f"the loop; {s['self_check']['said_done_but_wrong']} of those were actually wrong."
+         if s.get("mode") == "predict" else
+         f"Self-check: the agent declared `VERDICT: DONE` on {s['self_check']['said_done']} tasks; "
+         f"{s['self_check']['said_done_but_wrong']} of those were actually wrong."),
         "",
         "| Category | Tasks | One-shot | Self-correcting |",
         "|---|---|---|---|",
@@ -261,6 +271,43 @@ def render_markdown(s: dict[str, Any]) -> str:
         lines.append(f"| {cat} | {c['n']} | {c['one_shot']} | {c['self_correcting']} |")
     lines += ["", f"Stop reasons: {', '.join(f'{k} {v}' for k, v in s['statuses'].items())}. "
                   f"Mean attempts {s['mean_attempts']}, mean wall time {s['mean_wall_seconds']:.0f} s per task.", ""]
+    return "\n".join(lines)
+
+
+# --------------------------------------------------------------------------- comparing runs
+
+def compare_runs(runs: dict[str, list[dict[str, Any]]]) -> str:
+    """Markdown comparison of several runs on the tasks they all share, with paired tests."""
+    names = list(runs)
+    by_id = {name: {r["task_id"]: r for r in recs} for name, recs in runs.items()}
+    shared = [tid for tid in by_id[names[0]] if all(tid in by_id[n] for n in names)]
+    n = len(shared)
+    if n == 0:
+        return "No tasks in common.\n"
+    lines = [f"Compared on the {n} tasks every run shares.", "",
+             "| Run | Mode | One-shot | Final | Fixed / broken | Accepted but wrong | Calls / task | Model s / task |",
+             "|---|---|---|---|---|---|---|---|"]
+    for name in names:
+        rs = [by_id[name][t] for t in shared]
+        one = sum(r["one_shot_pass"] for r in rs)
+        fin = sum(r["final_pass"] for r in rs)
+        fixed = sum(r["final_pass"] and not r["one_shot_pass"] for r in rs)
+        broken = sum(r["one_shot_pass"] and not r["final_pass"] for r in rs)
+        accepted = [r for r in rs if r["status"] == "verified"]
+        wrong = sum(not r["final_pass"] for r in accepted)
+        calls = _mean([r["usage"]["calls"] for r in rs])
+        secs = _mean([r["usage"]["seconds"] for r in rs])
+        lines.append(f"| {name} | {rs[0].get('mode', 'review')} | {one}/{n} ({one / n:.0%}) | {fin}/{n} ({fin / n:.0%}) "
+                     f"| {fixed} / {broken} | {wrong} of {len(accepted)} | {calls:.2f} | {secs:.0f} |")
+    if len(names) >= 2:
+        lines.append("")
+        for other in names[1:]:
+            a, b = by_id[names[0]], by_id[other]
+            gained = sum(b[t]["final_pass"] and not a[t]["final_pass"] for t in shared)
+            lost = sum(a[t]["final_pass"] and not b[t]["final_pass"] for t in shared)
+            lines.append(f"Final pass, {other} vs {names[0]}: {gained} tasks gained, {lost} lost "
+                         f"(exact McNemar p = {mcnemar_exact(gained, lost):.3f}).")
+    lines.append("")
     return "\n".join(lines)
 
 

@@ -53,8 +53,8 @@ def inprocess_run(code: str) -> RunResult:
         return RunResult(False, f"{type(exc).__name__}: {exc}", "", None, 0.0)
     qc = namespace.get("qc")
     if qc is None:
-        return RunResult(False, "The script did not define `qc`.", "", None, 0.0)
-    return RunResult(True, None, "", qc, 0.0)
+        return RunResult(False, "The script did not define `qc`.", "", None, 0.0, expected=namespace.get("expected"))
+    return RunResult(True, None, "", qc, 0.0, expected=namespace.get("expected"))
 
 
 class ScriptedConversation:

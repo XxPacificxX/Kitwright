@@ -61,6 +61,20 @@ def test_resume_skips_finished_tasks_and_refuses_to_overwrite(tmp_path):
     assert len(records) == 2 and backend.conversations == []
 
 
+def test_compare_runs_pairs_tasks_and_counts_gains(tmp_path):
+    from ketwright.evaluate import compare_runs
+
+    base, _ = two_task_run(tmp_path / "a")
+    better = [dict(r) for r in base]
+    for r in better:
+        r["mode"] = "predict"
+    worse = [dict(r, final_pass=False) for r in base]
+    text = compare_runs({"base": base, "predict": better, "worse": worse})
+    assert "Compared on the 2 tasks" in text
+    assert "| base | review | 1/2 (50%) | 2/2 (100%) |" in text
+    assert "worse vs base: 0 tasks gained, 2 lost" in text
+
+
 def test_statistics():
     lo, hi = wilson_interval(25, 50)
     assert lo == pytest.approx(0.366, abs=1e-3) and hi == pytest.approx(0.634, abs=1e-3)

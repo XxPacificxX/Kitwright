@@ -29,6 +29,20 @@ def _short_traceback() -> str:
     return text[-3000:]
 
 
+def _plain(value, depth=0):
+    """Convert the script's `expected` into JSON-safe dicts/str/float, or raise ValueError."""
+    if depth > 3:
+        raise ValueError("it is nested too deeply")
+    if isinstance(value, dict):
+        return {str(k): _plain(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, bool) or isinstance(value, complex):
+        raise ValueError(f"{value!r} is not a probability")
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{value!r} is not a probability or a dict") from None
+
+
 def main() -> int:
     workdir = Path(sys.argv[1])
     source = (workdir / "candidate.py").read_text(encoding="utf-8")
@@ -55,6 +69,11 @@ def main() -> int:
                 result["ok"] = True
             except Exception as exc:  # noqa: BLE001
                 result["error"] = f"The circuit could not be serialized with QPY: {type(exc).__name__}: {exc}"
+        if "expected" in namespace:
+            try:
+                result["expected"] = _plain(namespace["expected"])
+            except ValueError as exc:
+                result["expected_error"] = f"`expected` could not be read: {exc}"
     result["stdout"] = buffer.getvalue()[-MAX_OUTPUT:]
     (workdir / "result.json").write_text(json.dumps(result), encoding="utf-8")
     return 0

@@ -31,6 +31,9 @@ def _add_backend_args(p: argparse.ArgumentParser) -> None:
                    help="ollama (local, default) or anthropic (Claude API, billed)")
     p.add_argument("--model", help="model name (default: qwen2.5-coder:7b for ollama, claude-opus-5-5 for anthropic)")
     p.add_argument("--max-rounds", type=int, default=4, help="maximum code attempts per task (1 = one-shot)")
+    p.add_argument("--mode", choices=["review", "predict"], default="review",
+                   help="review: the model reads the report and says DONE; predict: the script states its expected "
+                        "probabilities and the harness compares them with the simulator")
     p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"],
                    help="Claude effort level (anthropic backend only)")
     p.add_argument("--host", default="http://localhost:11434", help="Ollama server URL")
@@ -54,6 +57,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval = sub.add_parser("eval", help="run the evaluation set")
     p_eval.add_argument("--ids", help="comma-separated task ids")
     p_eval.add_argument("--category", help="only tasks in this category")
+    p_eval.add_argument("--split", choices=["dev", "test"], help="only the dev (20) or held-out test (30) tasks")
     p_eval.add_argument("--limit", type=int, help="only the first N selected tasks")
     p_eval.add_argument("--out", type=Path, help="output directory (default: results/<backend>-<model>)")
     p_eval.add_argument("--resume", action="store_true", help="continue an interrupted run in --out")
@@ -62,6 +66,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_report = sub.add_parser("report", help="print the summary of a finished run")
     p_report.add_argument("path", type=Path, help="a run directory or its results.jsonl")
+    p_report.add_argument("--split", choices=["dev", "test"], help="summarize only the dev or test tasks")
+
+    p_compare = sub.add_parser("compare", help="compare finished runs on the tasks they share")
+    p_compare.add_argument("paths", type=Path, nargs="+", help="run directories (the first is the reference)")
+    p_compare.add_argument("--split", choices=["dev", "test"], help="compare only the dev or test tasks")
 
     sub.add_parser("tasks", help="list the evaluation tasks")
     sub.add_parser("check-refs", help="grade every task's reference solution (no model calls)")
@@ -76,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
             "run": _cmd_run,
             "eval": _cmd_eval,
             "report": _cmd_report,
+            "compare": _cmd_compare,
             "tasks": _cmd_tasks,
             "check-refs": _cmd_check_refs,
         }[args.command](args)
@@ -98,15 +108,22 @@ def _cmd_run(args: argparse.Namespace) -> int:
         if kind == "attempt":
             a = payload["attempt"]
             print(f"--- attempt {a.number} ---\n{a.code}\n--- execution report ---\n{a.report}\n")
+            if a.prediction is not None:
+                print(f"{a.prediction.report()}\n")
         elif kind == "reply" and "```" not in payload["text"]:
             print(f"--- model ---\n{payload['text'].strip()}\n")
 
-    result = solve(task, backend, max_rounds=args.max_rounds, on_event=show)
+    result = solve(task, backend, max_rounds=args.max_rounds, on_event=show, mode=args.mode)
     final = result.final
+    verified = (f"the circuit matched the agent's own prediction after {len(result.attempts)} attempt(s)"
+                if args.mode == "predict" else
+                f"the agent checked its own result and declared it done after {len(result.attempts)} attempt(s)")
     outcome = {
-        "verified": f"the agent checked its own result and declared it done after {len(result.attempts)} attempt(s)",
-        "out_of_rounds": f"stopped after {len(result.attempts)} attempts without a DONE verdict",
+        "verified": verified,
+        "out_of_rounds": f"stopped after {len(result.attempts)} attempts without a "
+                         f"{'matching prediction' if args.mode == 'predict' else 'DONE verdict'}",
         "out_of_calls": "stopped: the model kept replying without usable code",
+        "no_prediction": "stopped: the model could not give a valid prediction",
         "refused": "the model declined the request",
         "error": f"stopped on a backend error: {result.error}",
     }[result.status]
@@ -131,7 +148,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     from ketwright.tasks import select_tasks
 
     ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
-    tasks = select_tasks(ids=ids, category=args.category, limit=args.limit)
+    tasks = select_tasks(ids=ids, category=args.category, limit=args.limit, split=args.split)
     if not tasks:
         print("No tasks selected.", file=sys.stderr)
         return 2
@@ -146,21 +163,43 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             return 1
 
     backend = _backend(args)
-    out = args.out or Path("results") / re.sub(r"[^A-Za-z0-9._-]+", "-", f"{backend.name}-{backend.model}")
-    print(f"Evaluating {len(tasks)} tasks with {backend.name} / {backend.model}, up to {args.max_rounds} "
-          f"attempts each -> {out}")
-    records = run_eval(tasks, backend, args.max_rounds, out, resume=args.resume)
+    name = f"{backend.name}-{backend.model}"
+    if args.mode != "review":
+        name += f"-{args.mode}"
+    if args.split:
+        name += f"-{args.split}"
+    out = args.out or Path("results") / re.sub(r"[^A-Za-z0-9._-]+", "-", name)
+    print(f"Evaluating {len(tasks)} tasks with {backend.name} / {backend.model} in {args.mode} mode, up to "
+          f"{args.max_rounds} attempts each -> {out}")
+    records = run_eval(tasks, backend, args.max_rounds, out, resume=args.resume, mode=args.mode)
     print()
     print(render_markdown(summarize(records)))
     return 0
 
 
+def _load_records(path: Path, split: str | None) -> list[dict]:
+    path = path / "results.jsonl" if path.is_dir() else path
+    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if split:
+        from ketwright.tasks import SPLITS
+
+        keep = set(SPLITS[split])
+        records = [r for r in records if r["task_id"] in keep]
+    return records
+
+
 def _cmd_report(args: argparse.Namespace) -> int:
     from ketwright.evaluate import render_markdown, summarize
 
-    path = args.path / "results.jsonl" if args.path.is_dir() else args.path
-    records = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    print(render_markdown(summarize(records)))
+    print(render_markdown(summarize(_load_records(args.path, args.split))))
+    return 0
+
+
+def _cmd_compare(args: argparse.Namespace) -> int:
+    from ketwright.evaluate import compare_runs
+
+    runs = {(p.name if p.is_dir() else p.parent.name): _load_records(p, args.split) for p in args.paths}
+    print(compare_runs(runs))
     return 0
 
 

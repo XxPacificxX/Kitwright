@@ -15,6 +15,7 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from qiskit import QuantumCircuit, qpy
 
@@ -30,6 +31,8 @@ class RunResult:
     stdout: str
     circuit: QuantumCircuit | None
     seconds: float
+    expected: Any = None  # the script's own `expected` prediction, if it defined one
+    expected_error: str | None = None
 
 
 def _child_env() -> dict[str, str]:
@@ -77,4 +80,6 @@ def run_code(code: str, timeout: float = DEFAULT_TIMEOUT) -> RunResult:
             stdout=result.get("stdout", ""),
             circuit=circuit,
             seconds=time.perf_counter() - start,
+            expected=result.get("expected"),
+            expected_error=result.get("expected_error"),
         )

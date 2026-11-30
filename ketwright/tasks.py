@@ -568,11 +568,29 @@ TASKS: list[Task] = [
 TASKS_BY_ID = {t.id: t for t in TASKS}
 CATEGORIES = sorted({t.category for t in TASKS})
 
+# A held-out split for changes to the agent: tune on "dev", report on "test".
+# Drawn once (stratified by category, random.Random(2026)) and never re-drawn.
+SPLITS: dict[str, list[str]] = {
+    "dev": [
+        "sp02_bell_psi_minus", "sp06_uniform4", "sp09_bloch", "sp11_ghz_minus", "sp13_uniform_0_to_4",
+        "sp15_product_mixed", "un07_iswap", "un08_controlled_s", "un09_increment3", "un10_cyclic_shift3",
+        "un14_fredkin", "un15_zz_evolution", "ms08_qpe_t_gate", "ms09_qpe_phase_3_8", "ms10_qrng3",
+        "ms11_simon_11", "ms13_half_adder", "ms14_bell_measurement", "ap01_qaoa_triangle",
+        "ap02_amplitude_encoding",
+    ],
+}
+SPLITS["test"] = [t.id for t in TASKS if t.id not in set(SPLITS["dev"])]
+
 
 def select_tasks(ids: list[str] | None = None, category: str | None = None,
-                 limit: int | None = None) -> list[Task]:
-    """Pick tasks by id list, category, and/or a limit (applied last, in list order)."""
+                 limit: int | None = None, split: str | None = None) -> list[Task]:
+    """Pick tasks by id list, split, category, and/or a limit (applied last, in list order)."""
     tasks = TASKS
+    if split:
+        if split not in SPLITS:
+            raise KeyError(f"unknown split {split!r} (use {', '.join(SPLITS)})")
+        keep = set(SPLITS[split])
+        tasks = [t for t in tasks if t.id in keep]
     if ids:
         unknown = [i for i in ids if i not in TASKS_BY_ID]
         if unknown:
