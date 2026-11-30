@@ -1,4 +1,4 @@
-"""Command line: `python -m ketwright <command>`.
+"""Command line: `python -m kitwright <command>` (or `python -m ketwright`).
 
   run "prepare a 5-qubit GHZ state"   solve one task and print each attempt
   eval [--limit N | --ids a,b]        run the evaluation set
@@ -42,7 +42,7 @@ def _backend(args: argparse.Namespace):
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="ketwright", description="Plain-English quantum tasks -> checked Qiskit code.")
+    parser = argparse.ArgumentParser(prog="kitwright", description="Plain-English quantum tasks -> checked Qiskit code.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p_run = sub.add_parser("run", help="solve one task")

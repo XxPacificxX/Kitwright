@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Kitwright logo">
+  <title>Kitwright</title>
+  <rect width="120" height="120" rx="26" fill="#1E1B4B"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="8">
+    <path d="M27 30V90" stroke="#FFFFFF"/>
+    <path d="M44 34V86" stroke="#FFFFFF"/>
+    <path d="M64 42L46 62L65 86" stroke="#FFFFFF"/>
+    <path d="M77 30L93 60L77 90" stroke="#2DD4BF"/>
+  </g>
+</svg>

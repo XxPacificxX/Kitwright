@@ -8,3 +8,4 @@ dist/
 venv/
 .env
 results/scratch*/
+linkedin/

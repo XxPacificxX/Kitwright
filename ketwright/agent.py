@@ -1,4 +1,4 @@
-"""The Ketwright agent: write Qiskit code, run it, read the result, fix it.
+"""The Kitwright agent: write Qiskit code, run it, read the result, fix it.
 
 The loop only ever sees what the circuit *does* (errors, statevector,
 basis-state action, sampled counts). It never sees the hidden evaluation
@@ -16,6 +16,8 @@ from ketwright.backends import Backend, BackendError, Usage
 from ketwright.observe import describe
 from ketwright.sandbox import RunResult, run_code
 
+# The prompt keeps the project's original spelling ("Ketwright") on purpose: the
+# published results in results/ were produced with exactly this text.
 SYSTEM_PROMPT = """You are Ketwright, an expert quantum software engineer. You turn plain-English quantum computing tasks into correct Qiskit code.
 
 How to answer

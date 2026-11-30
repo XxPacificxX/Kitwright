@@ -1,3 +1,7 @@
+import subprocess
+import sys
+from pathlib import Path
+
 import ketwright.cli as cli
 from ketwright.cli import main
 from tests.helpers import DONE, GHZ3, ScriptedBackend, fence
@@ -7,6 +11,14 @@ def test_tasks_lists_all_fifty(capsys):
     assert main(["tasks"]) == 0
     out = capsys.readouterr().out
     assert "sp04_ghz5" in out and "50 tasks" in out
+
+
+def test_kitwright_alias_runs_the_same_cli():
+    root = Path(__file__).resolve().parents[1]
+    proc = subprocess.run([sys.executable, "-m", "kitwright", "tasks"], cwd=root, capture_output=True,
+                          text=True, encoding="utf-8", timeout=120)
+    assert proc.returncode == 0, proc.stderr
+    assert "50 tasks" in proc.stdout
 
 
 def test_paid_eval_asks_first_and_cancels_without_a_terminal(capsys, monkeypatch):

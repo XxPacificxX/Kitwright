@@ -1,17 +1,21 @@
-# Ketwright
+<p align="center">
+  <img src="docs/brand/kitwright-mark.svg" width="112" alt="Kitwright logo: a quantum ket |k⟩">
+</p>
 
-**Plain-English quantum tasks in, checked Qiskit circuits out.**
+<h1 align="center">Kitwright</h1>
 
-Ketwright is an LLM agent that turns requests like *"prepare a 5-qubit GHZ state"*, *"Grover search for |101>"* or *"a 3-qubit quantum Fourier transform"* into working Qiskit code. It runs the code on a local simulator, reads what the circuit actually does, and fixes its own mistakes over a few rounds.
+<p align="center"><b>Plain-English quantum tasks in, checked Qiskit circuits out.</b></p>
+
+Kitwright is an LLM agent that turns requests like *"prepare a 5-qubit GHZ state"*, *"Grover search for |101>"* or *"a 3-qubit quantum Fourier transform"* into working Qiskit code. It runs the code on a local simulator, reads what the circuit actually does, and fixes its own mistakes over a few rounds.
 
 It ships with a 50-task evaluation set and hidden, automatic checks. Every reported number compares the self-correcting agent with a one-shot baseline: the same model, prompt and tasks, with no feedback.
 
 It runs on a **local model through [Ollama](https://ollama.com)** by default (free, offline), or on **Claude** (`claude-opus-5-5`) through the Anthropic API.
 
-**Paper:** [Execution Feedback Fixes Crashes, Not Physics](docs/ketwright-paper.pdf) is a 15-page write-up of the first full evaluation. It covers the method, results, failure analysis and threats to validity.
+**Paper:** [Execution Feedback Fixes Crashes, Not Physics](docs/kitwright-paper.pdf) is a 15-page write-up of the first full evaluation. It covers the method, results, failure analysis and threats to validity.
 
 ```text
-$ python -m ketwright run "prepare a 5-qubit GHZ state"
+$ python -m kitwright run "prepare a 5-qubit GHZ state"
 --- attempt 1 ---
 from qiskit import QuantumCircuit
 
@@ -110,22 +114,22 @@ The harness, checks and loop work, and the 7B model is the bottleneck. The next 
 Needs Python 3.11+ and, for the default backend, [Ollama](https://ollama.com) with a code model pulled.
 
 ```powershell
-python -m venv C:\Users\<you>\.venvs\ketwright
-C:\Users\<you>\.venvs\ketwright\Scripts\python.exe -m pip install -e ".[dev]"
+python -m venv C:\Users\<you>\.venvs\kitwright
+C:\Users\<you>\.venvs\kitwright\Scripts\python.exe -m pip install -e ".[dev]"
 ollama pull qwen2.5-coder:7b
 ```
 
 (On Windows a short venv path avoids a qiskit-aer DLL loading issue. Running tools as `python -m ...` also avoids blocked `.exe` launchers on machines with Application Control.)
 
 ```powershell
-python -m ketwright run "Grover search for |101> on 3 qubits, measure all qubits"
-python -m ketwright run "a 3-qubit quantum Fourier transform" --save qft.py
-python -m ketwright tasks                      # list the 50 evaluation tasks
-python -m ketwright check-refs                 # grade the known-good solutions (no model calls)
-python -m ketwright eval --limit 5             # a quick slice
-python -m ketwright eval                       # all 50 tasks -> results/ollama-qwen2.5-coder-7b/
-python -m ketwright eval --resume --out results/ollama-qwen2.5-coder-7b   # continue an interrupted run
-python -m ketwright report results/ollama-qwen2.5-coder-7b
+python -m kitwright run "Grover search for |101> on 3 qubits, measure all qubits"
+python -m kitwright run "a 3-qubit quantum Fourier transform" --save qft.py
+python -m kitwright tasks                      # list the 50 evaluation tasks
+python -m kitwright check-refs                 # grade the known-good solutions (no model calls)
+python -m kitwright eval --limit 5             # a quick slice
+python -m kitwright eval                       # all 50 tasks -> results/ollama-qwen2.5-coder-7b/
+python -m kitwright eval --resume --out results/ollama-qwen2.5-coder-7b   # continue an interrupted run
+python -m kitwright report results/ollama-qwen2.5-coder-7b
 python -m pytest                               # tests: no model or API calls
 ```
 
@@ -135,8 +139,8 @@ Useful flags: `--model` (any Ollama model, for example `qwen2.5:7b` or `llama3.2
 
 ```powershell
 $env:ANTHROPIC_API_KEY = "..."   # or sign in once with `ant auth login`
-python -m ketwright run "prepare a W state on 3 qubits" --backend anthropic
-python -m ketwright eval --backend anthropic --limit 5
+python -m kitwright run "prepare a W state on 3 qubits" --backend anthropic
+python -m kitwright eval --backend anthropic --limit 5
 ```
 
 The Claude backend ([`backends.py`](ketwright/backends.py)) uses `claude-opus-5-5` with adaptive thinking, `effort` set to `high` (change it with `--effort`) and prompt caching on the growing conversation. It also turns on server-side refusal fallbacks (`fallbacks="default"`), so a request the model declines on policy grounds is retried on a fallback model inside the same call. The full assistant content, thinking blocks included, is sent back unchanged on every later turn. Cost is computed from the `usage` the API returns, at list prices.
@@ -144,6 +148,8 @@ The Claude backend ([`backends.py`](ketwright/backends.py)) uses `claude-opus-5-
 `eval --backend anthropic` prints a rough cost estimate and asks before it spends anything (`--yes` skips the prompt). The estimate is a planning guess, so run a 5-task slice first and scale from its measured cost.
 
 ## Project layout
+
+The Python package keeps the project's original spelling, `ketwright/`, and `kitwright/` is a thin alias, so `python -m kitwright` and `python -m ketwright` run the same CLI.
 
 ```text
 ketwright/
@@ -154,10 +160,12 @@ ketwright/
   checks.py     hidden checks: statevector, unitary, reduced state, distribution
   tasks.py      the 50 tasks, references and known-good solutions
   evaluate.py   harness, JSONL results, summary statistics, cost estimate
-  cli.py        python -m ketwright ...
-tests/          118 tests; the model is always scripted or mocked
+  cli.py        python -m kitwright ...
+kitwright/      alias package for the kitwright name
+tests/          119 tests; the model is always scripted or mocked
 results/        committed evaluation runs (results.jsonl with transcripts, summary.md)
-docs/           ketwright-paper.pdf, the write-up of the findings
+docs/           kitwright-paper.pdf, the write-up of the findings
+docs/brand/     logo files (SVG and PNG)
 ```
 
 ## Limitations
