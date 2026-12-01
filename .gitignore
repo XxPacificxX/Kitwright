@@ -9,3 +9,6 @@ venv/
 .env
 results/scratch*/
 linkedin/
+.hypothesis/
+.env.*
+!.env.example

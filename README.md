@@ -6,13 +6,33 @@
 
 <p align="center"><b>Plain-English quantum tasks in, checked Qiskit circuits out.</b></p>
 
-Kitwright is an LLM agent that turns requests like *"prepare a 5-qubit GHZ state"*, *"Grover search for |101>"* or *"a 3-qubit quantum Fourier transform"* into working Qiskit code. It runs the code on a local simulator, reads what the circuit actually does, and fixes its own mistakes over a few rounds.
-
-It ships with a 50-task evaluation set and hidden, automatic checks. Every reported number compares the self-correcting agent with a one-shot baseline: the same model, prompt and tasks, with no feedback.
-
-It runs on a **local model through [Ollama](https://ollama.com)** by default (free, offline), or on **Claude** (`claude-opus-5-5`) through the Anthropic API.
+Kitwright generates bounded quantum circuits from natural-language tasks. The default mode accepts structured circuit data and checks operator-supplied mathematical criteria independently of the model. Valid candidates can be converted to Qiskit. Offline verification requires no model.
 
 **Paper:** [Execution Feedback Fixes Crashes, Not Physics](docs/kitwright-paper.pdf) is a 15-page write-up of the first full evaluation. It covers the method, results, failure analysis and threats to validity.
+
+## Quick start
+
+Use Python 3.11 or later from the repository root.
+
+~~~bash
+python -m pip install -e ".[dev,symbolic]"
+python -m kitwright verify examples/bell.json --contract examples/bell-contract.json
+python -m pytest
+~~~
+
+To generate a circuit with a local model, start Ollama, pull `qwen2.5-coder:7b`, and run:
+
+~~~bash
+python -m kitwright run "Prepare the Bell state Phi+ on two qubits" --contract examples/bell-contract.json --save bell-result.json
+~~~
+
+A result is `verified` when every check passes, `failed` when a check fails or no valid candidate can be produced, and `unverifiable` when criteria or supported methods are missing. Exit codes are 0, 1, and 3 respectively. CLI input errors and standalone worker failures return 2. Saved candidates retain their reported status in the terminal output. `--quiet` emits only circuit JSON, so use the exit code when scripting.
+
+See the [format and architecture](docs/architecture.md), [security guidance](SECURITY.md), and [upgrade report](reports/KITWRIGHT_UPGRADE_REPORT.md).
+
+## Historical Python baseline
+
+The following transcript and research results describe the pre-upgrade Python baseline. To reproduce the baseline with the current CLI, use `--mode review --trusted-legacy-code` in an isolated environment. See [legacy execution guidance](SECURITY.md#running-legacy-python).
 
 ```text
 $ python -m kitwright run "prepare a 5-qubit GHZ state"
@@ -40,7 +60,7 @@ VERDICT: DONE
 Result: the agent checked its own result and declared it done after 1 attempt(s).
 ```
 
-## How it works
+### Historical agent architecture
 
 ```mermaid
 flowchart LR
@@ -59,7 +79,7 @@ flowchart LR
 
 The agent never sees the evaluation checks. It corrects itself only from its own reading of the execution report.
 
-## Evaluation
+### Historical evaluation
 
 [`tasks.py`](ketwright/tasks.py) holds 50 tasks in four groups. Each has a hidden check in [`checks.py`](ketwright/checks.py):
 
@@ -74,7 +94,7 @@ The checks are tested both ways. Every task has a known-good solution that must 
 
 **One-shot vs self-correcting.** Each task is run once. The first reply is scored as the one-shot baseline: it is exactly what a no-feedback agent with the same prompt would return, since decoding is deterministic. The code the agent finishes with is scored as self-correcting. The harness also records tokens, model time, cost and how often the agent's own `DONE` verdict was wrong.
 
-## Results
+### Historical results
 
 The first full run used a local model, `qwen2.5-coder:7b` (7.6B parameters, 4-bit), through Ollama on a laptop CPU with no GPU. It ran at temperature 0 with up to 4 attempts per task. Every task's attempts, grades and full transcript are in [`results/ollama-qwen2.5-coder-7b/`](results/ollama-qwen2.5-coder-7b/).
 
@@ -107,71 +127,20 @@ What the run shows:
 
 The full run took about 1.5 hours of CPU time.
 
-The harness, checks and loop work, and the 7B model is the bottleneck. The next experiment is the same 50 tasks on Claude (`--backend anthropic`). At the planning estimate in [`evaluate.py`](ketwright/evaluate.py), that is roughly $5 for a typical run and up to about $25 if every task uses all 4 attempts. Run a 5-task slice first to measure the real cost.
+## Structured experiments
 
-## Quick start
+The historical corpus, private grading logic, paper, and archived runs remain available. The new evaluator scores structured candidates after generation. Supply independent public contracts in a directory of `<task-id>.json` files to enable verification-guided repair for those tasks.
 
-Needs Python 3.11+ and, for the default backend, [Ollama](https://ollama.com) with a code model pulled.
-
-```powershell
-python -m venv C:\Users\<you>\.venvs\kitwright
-C:\Users\<you>\.venvs\kitwright\Scripts\python.exe -m pip install -e ".[dev]"
-ollama pull qwen2.5-coder:7b
-```
-
-(On Windows a short venv path avoids a qiskit-aer DLL loading issue. Running tools as `python -m ...` also avoids blocked `.exe` launchers on machines with Application Control.)
-
-```powershell
-python -m kitwright run "Grover search for |101> on 3 qubits, measure all qubits"
-python -m kitwright run "a 3-qubit quantum Fourier transform" --save qft.py
-python -m kitwright tasks                      # list the 50 evaluation tasks
-python -m kitwright check-refs                 # grade the known-good solutions (no model calls)
-python -m kitwright eval --limit 5             # a quick slice
-python -m kitwright eval                       # all 50 tasks -> results/ollama-qwen2.5-coder-7b/
-python -m kitwright eval --resume --out results/ollama-qwen2.5-coder-7b   # continue an interrupted run
+~~~bash
+python -m kitwright tasks
+python -m kitwright check-refs
+python -m kitwright eval --split dev --limit 5 --strategy adaptive --out results/scratch-structured
 python -m kitwright report results/ollama-qwen2.5-coder-7b
-python -m pytest                               # tests: no model or API calls
-```
+python -m tools.replay_strategies examples/replay-config.json
+~~~
 
-Useful flags: `--model` (any Ollama model, for example `qwen2.5:7b` or `llama3.2:3b`), `--max-rounds 1` (one-shot only), `--num-ctx` (Ollama context window).
+Strategies are `one-shot`, `execution`, `mathematical`, `adaptive`, and `multi-agent`. The multi-agent strategy uses a separate conversation for repair and can accept a reviewer backend in the Python API. `eval` without public contracts measures candidate availability and private grades without authorizing mathematical acceptance. Historical replay uses the original JSONL report format. Structured evaluation writes a separate JSON file and refuses to overwrite an existing result.
 
-### Using Claude
+The default Ollama endpoint is local. To use Anthropic, supply credentials through the environment or supported account authentication and pass `--backend anthropic --yes` for `run`. Historical and structured `eval` prompt interactively before billed requests unless `--yes` is supplied. The bundled tests and replay use zero inference traffic.
 
-```powershell
-$env:ANTHROPIC_API_KEY = "..."   # or sign in once with `ant auth login`
-python -m kitwright run "prepare a W state on 3 qubits" --backend anthropic
-python -m kitwright eval --backend anthropic --limit 5
-```
-
-The Claude backend ([`backends.py`](ketwright/backends.py)) uses `claude-opus-5-5` with adaptive thinking, `effort` set to `high` (change it with `--effort`) and prompt caching on the growing conversation. It also turns on server-side refusal fallbacks (`fallbacks="default"`), so a request the model declines on policy grounds is retried on a fallback model inside the same call. The full assistant content, thinking blocks included, is sent back unchanged on every later turn. Cost is computed from the `usage` the API returns, at list prices.
-
-`eval --backend anthropic` prints a rough cost estimate and asks before it spends anything (`--yes` skips the prompt). The estimate is a planning guess, so run a 5-task slice first and scale from its measured cost.
-
-## Project layout
-
-The Python package keeps the project's original spelling, `ketwright/`, and `kitwright/` is a thin alias, so `python -m kitwright` and `python -m ketwright` run the same CLI.
-
-```text
-ketwright/
-  agent.py      write -> run -> review -> fix loop, prompts, code extraction
-  backends.py   Ollama and Claude chat backends, token and cost accounting
-  sandbox.py    run generated code in a child process; _runner.py is the child
-  observe.py    the execution report the agent reads
-  checks.py     hidden checks: statevector, unitary, reduced state, distribution
-  tasks.py      the 50 tasks, references and known-good solutions
-  evaluate.py   harness, JSONL results, summary statistics, cost estimate
-  cli.py        python -m kitwright ...
-kitwright/      alias package for the kitwright name
-tests/          119 tests; the model is always scripted or mocked
-results/        committed evaluation runs (results.jsonl with transcripts, summary.md)
-docs/           kitwright-paper.pdf, the write-up of the findings
-docs/brand/     logo files (SVG and PNG)
-```
-
-## Limitations
-
-- **Small sample.** 50 tasks give wide confidence intervals (shown in the results). The McNemar test on fixed and broken tasks is the fair way to compare the two modes.
-- **I wrote the tasks.** They cover textbook circuits, not research code. Prompts state the bit-order conventions on purpose, so a careful model can get every task right.
-- **Not a security sandbox.** Generated code runs as your user, in a separate process with a timeout. Only run models you trust.
-- **Local token counts.** For Ollama, input tokens are the tokens the server actually evaluated. Ollama reuses its cache for a repeated prefix, so later rounds look cheaper than they would on an API.
-- **The system prompt helps.** It names a few Qiskit 2.x API changes. One-shot and self-correcting get the same prompt, so the comparison stays fair, but absolute pass rates depend on it.
+The structured schema covers small coherent circuits. Mid-circuit measurements, classical control, noise, pulse operations, and arbitrary state initialization remain outside this schema. The two module entry points `kitwright` and `ketwright` remain aliases.

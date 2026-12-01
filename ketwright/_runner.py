@@ -17,6 +17,15 @@ from pathlib import Path
 MAX_OUTPUT = 4000
 
 
+class RecentOutput(io.TextIOBase):
+    def __init__(self):
+        self.text = ""
+
+    def write(self, value):
+        self.text = (self.text + value[-MAX_OUTPUT:])[-MAX_OUTPUT:]
+        return len(value)
+
+
 def _short_traceback() -> str:
     text = traceback.format_exc()
     # Drop the runner's own frames so the model sees only its code.
@@ -25,7 +34,13 @@ def _short_traceback() -> str:
     if first != -1:
         text = "Traceback (most recent call last):\n  " + text[first:]
     # Library paths sit under the user's home folder; keep usernames out of reports and logs.
-    text = text.replace(str(Path.home()), "~")
+    for prefix in {sys.prefix, sys.base_prefix}:
+        text = text.replace(prefix, "<python>")
+    try:
+        text = text.replace(str(Path.home()), "~")
+    except RuntimeError:
+        # The reduced legacy environment deliberately omits home-directory variables.
+        pass
     return text[-3000:]
 
 
@@ -48,7 +63,7 @@ def main() -> int:
     source = (workdir / "candidate.py").read_text(encoding="utf-8")
     result = {"ok": False, "error": None, "stdout": ""}
     namespace = {"__name__": "__main__", "__file__": "candidate.py"}
-    buffer = io.StringIO()
+    buffer = RecentOutput()
     try:
         with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
             exec(compile(source, "candidate.py", "exec"), namespace)
@@ -74,7 +89,7 @@ def main() -> int:
                 result["expected"] = _plain(namespace["expected"])
             except ValueError as exc:
                 result["expected_error"] = f"`expected` could not be read: {exc}"
-    result["stdout"] = buffer.getvalue()[-MAX_OUTPUT:]
+    result["stdout"] = buffer.text
     (workdir / "result.json").write_text(json.dumps(result), encoding="utf-8")
     return 0
 

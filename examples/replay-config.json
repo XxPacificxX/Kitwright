@@ -1,0 +1,15 @@
+{
+  "seed": 0,
+  "max_attempts": 4,
+  "public_contracts": "replay-contracts",
+  "strategies": ["one-shot", "execution", "mathematical", "adaptive", "multi-agent"],
+  "cases": {
+    "strict": ["product", "product", "bell"],
+    "weak": ["product"],
+    "unspecified": ["bell"]
+  },
+  "candidates": {
+    "product": {"qubits": 2, "gates": [{"gate": "h", "qubits": [0]}]},
+    "bell": {"qubits": 2, "gates": [{"gate": "h", "qubits": [0]}, {"gate": "cx", "qubits": [0, 1]}]}
+  }
+}

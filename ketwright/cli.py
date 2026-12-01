@@ -16,6 +16,10 @@ import sys
 from pathlib import Path
 
 from ketwright.backends import BackendError, make_backend
+from ketwright.circuit import InputError, integer, number
+from ketwright.safe_cli import add_verify_parser, run_safe, verify_file
+from ketwright.structured import STRATEGIES
+from ketwright.worker import WorkerError
 
 
 def _utf8_stdout() -> None:
@@ -26,22 +30,32 @@ def _utf8_stdout() -> None:
             pass
 
 
-def _add_backend_args(p: argparse.ArgumentParser) -> None:
+def _add_backend_args(p: argparse.ArgumentParser, *, default_mode: str) -> None:
     p.add_argument("--backend", choices=["ollama", "anthropic"], default="ollama",
                    help="ollama (local, default) or anthropic (Claude API, billed)")
     p.add_argument("--model", help="model name (default: qwen2.5-coder:7b for ollama, claude-opus-5-5 for anthropic)")
     p.add_argument("--max-rounds", type=int, default=4, help="maximum code attempts per task (1 = one-shot)")
-    p.add_argument("--mode", choices=["review", "predict"], default="review",
-                   help="review: the model reads the report and says DONE; predict: the script states its expected "
+    p.add_argument("--mode", choices=["safe", "review", "predict"], default=default_mode,
+                   help="safe: data-only circuits; review: legacy model verdict; predict: legacy script declares "
                         "probabilities and the harness compares them with the simulator")
     p.add_argument("--effort", default="high", choices=["low", "medium", "high", "xhigh", "max"],
                    help="Claude effort level (anthropic backend only)")
     p.add_argument("--host", default="http://localhost:11434", help="Ollama server URL")
     p.add_argument("--num-ctx", type=int, default=16384, help="Ollama context window in tokens")
+    p.add_argument("--trusted-legacy-code", action="store_true",
+                   help="allow legacy Python with the invoking account's permissions")
+    p.add_argument("--request-timeout", type=float, help="backend timeout in seconds (safe default: 60)")
+    p.add_argument("--strategy", choices=STRATEGIES, default="adaptive")
 
 
 def _backend(args: argparse.Namespace):
-    return make_backend(args.backend, args.model, effort=args.effort, host=args.host, num_ctx=args.num_ctx)
+    safe = args.mode == "safe"
+    options = {"effort": args.effort, "host": args.host, "num_ctx": args.num_ctx, "strict_limits": safe}
+    if args.request_timeout is not None or safe:
+        timeout = 60 if args.request_timeout is None else args.request_timeout
+        options["timeout"] = number(timeout, 1, 900, "request timeout")
+    integer(args.num_ctx, 512, 65536, "Ollama context")
+    return make_backend(args.backend, args.model, **options)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -50,9 +64,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="solve one task")
     p_run.add_argument("task", nargs="+", help="the task in plain English")
-    p_run.add_argument("--save", type=Path, help="write the final script to this file")
-    p_run.add_argument("--quiet", action="store_true", help="print only the final script")
-    _add_backend_args(p_run)
+    p_run.add_argument("--save", type=Path, help="write the final JSON circuit or legacy script")
+    p_run.add_argument("--quiet", action="store_true", help="print only the final JSON circuit or legacy script")
+    p_run.add_argument("--contract", type=Path, help="public verification contract JSON")
+    p_run.add_argument("--yes", action="store_true", help="authorize billed model requests")
+    _add_backend_args(p_run, default_mode="safe")
+    add_verify_parser(sub)
 
     p_eval = sub.add_parser("eval", help="run the evaluation set")
     p_eval.add_argument("--ids", help="comma-separated task ids")
@@ -62,7 +79,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_eval.add_argument("--out", type=Path, help="output directory (default: results/<backend>-<model>)")
     p_eval.add_argument("--resume", action="store_true", help="continue an interrupted run in --out")
     p_eval.add_argument("--yes", action="store_true", help="skip the cost confirmation for paid backends")
-    _add_backend_args(p_eval)
+    p_eval.add_argument("--public-contracts", type=Path, help="directory of public <task-id>.json contracts")
+    _add_backend_args(p_eval, default_mode="safe")
 
     p_report = sub.add_parser("report", help="print the summary of a finished run")
     p_report.add_argument("path", type=Path, help="a run directory or its results.jsonl")
@@ -83,18 +101,35 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return {
             "run": _cmd_run,
+            "verify": verify_file,
             "eval": _cmd_eval,
             "report": _cmd_report,
             "compare": _cmd_compare,
             "tasks": _cmd_tasks,
             "check-refs": _cmd_check_refs,
         }[args.command](args)
-    except BackendError as exc:
+    except (BackendError, InputError, WorkerError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
 
+def _require_legacy_opt_in(args: argparse.Namespace) -> None:
+    if args.mode != "safe" and not args.trusted_legacy_code:
+        raise InputError("legacy Python requires --trusted-legacy-code; isolate generated scripts externally")
+
+
 def _cmd_run(args: argparse.Namespace) -> int:
+    if args.backend == "anthropic" and not args.yes:
+        raise InputError("Anthropic is billed; use --yes to authorize requests")
+    _require_legacy_opt_in(args)
+    if args.mode == "safe":
+        return run_safe(args, _backend)
+    if args.contract is not None:
+        raise InputError("public contracts require safe mode")
+    return _cmd_legacy_run(args)
+
+
+def _cmd_legacy_run(args: argparse.Namespace) -> int:
     from ketwright.agent import solve
 
     task = " ".join(args.task)
@@ -162,6 +197,25 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             print("Cancelled. Pass --yes to skip this prompt.")
             return 1
 
+    _require_legacy_opt_in(args)
+    if args.mode == "safe":
+        from ketwright.experiment import evaluate_benchmark
+
+        if args.resume:
+            raise InputError("structured evaluation does not support --resume")
+        destination = args.out / "structured-results.json" if args.out else None
+        if destination and destination.exists():
+            raise InputError("structured results already exist at --out")
+        payload = json.dumps(evaluate_benchmark(tasks, _backend(args), args.strategy, args.max_rounds,
+                                               args.public_contracts), indent=2, allow_nan=False)
+        if destination:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with destination.open("x", encoding="utf-8") as stream:
+                stream.write(payload + "\n")
+        print(payload)
+        return 0
+    if args.public_contracts is not None:
+        raise InputError("public contracts require safe mode")
     backend = _backend(args)
     name = f"{backend.name}-{backend.model}"
     if args.mode != "review":

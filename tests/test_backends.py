@@ -175,3 +175,27 @@ def test_make_backend():
     assert make_backend("ollama", "llama3.2:3b", num_ctx=8192).options["num_ctx"] == 8192
     with pytest.raises(ValueError):
         make_backend("openai")
+
+
+
+@pytest.mark.parametrize("endpoint", ["file:///tmp/model", "ftp://localhost/model",
+                                      "http://user@localhost/model", "http:/missing-host"])
+def test_ollama_transport_rejects_disallowed_endpoint(endpoint, monkeypatch):
+    from ketwright.backends import _http_post_json
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *args: pytest.fail("network access"))
+    with pytest.raises(BackendError, match="HTTP"):
+        _http_post_json(endpoint, {}, 1)
+
+
+def test_ollama_transport_bounds_response(monkeypatch):
+    from io import BytesIO
+    from ketwright.backends import _http_post_json
+
+    class Opener:
+        def open(self, request, timeout):
+            return BytesIO(b" " * 262_145)
+
+    monkeypatch.setattr("urllib.request.build_opener", lambda *args: Opener())
+    with pytest.raises(BackendError, match="transport limit"):
+        _http_post_json("http://localhost/api/chat", {}, 1)

@@ -12,6 +12,7 @@ import json
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from dataclasses import asdict, dataclass, fields
 from typing import Any, Callable, Protocol
 
@@ -67,12 +68,36 @@ class Backend(Protocol):
 PostJSON = Callable[[str, dict, float], dict]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _http_post_json(url: str, payload: dict, timeout: float) -> dict:
+    try:
+        endpoint = urlsplit(url)
+        valid = (endpoint.scheme in {"http", "https"} and endpoint.hostname is not None
+                 and endpoint.username is None and endpoint.password is None and not endpoint.fragment)
+    except ValueError:
+        valid = False
+    if not valid:
+        raise BackendError("Ollama endpoint must be an HTTP(S) URL without embedded credentials", fatal=True)
     request = urllib.request.Request(
         url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    # Honor the explicit endpoint, without ambient proxies or URL redirects.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    with opener.open(request, timeout=timeout) as response:
+        data = response.read(262_145)
+        if len(data) > 262_144:
+            raise BackendError("Ollama response exceeded the transport limit")
+        try:
+            result = json.loads(data.decode("utf-8"))
+        except (ValueError, RecursionError):
+            raise BackendError("Ollama returned malformed JSON") from None
+        if not isinstance(result, dict) or not isinstance(result.get("message"), dict):
+            raise BackendError("Ollama returned an invalid chat response")
+        return result
 
 
 class OllamaBackend:
@@ -114,7 +139,7 @@ class OllamaConversation:
         try:
             data = b._post(f"{b.host}/api/chat", payload, b.timeout)
         except urllib.error.HTTPError as exc:
-            body = exc.read().decode("utf-8", "replace")[:300]
+            body = exc.read(300).decode("utf-8", "replace")
             fatal = exc.code in (400, 404)
             hint = f" Try: ollama pull {b.model}" if exc.code == 404 else ""
             raise BackendError(f"Ollama returned HTTP {exc.code}: {body}.{hint}", fatal=fatal) from exc
@@ -123,10 +148,17 @@ class OllamaConversation:
         except TimeoutError as exc:
             raise BackendError(f"Ollama did not answer within {b.timeout:.0f}s.") from exc
         content = data.get("message", {}).get("content", "")
+        prompt_count = data.get("prompt_eval_count")
+        eval_count = data.get("eval_count")
+        prompt_count = 0 if prompt_count is None else prompt_count
+        eval_count = 0 if eval_count is None else eval_count
+        if (not isinstance(content, str) or type(prompt_count) is not int or type(eval_count) is not int
+                or min(prompt_count, eval_count) < 0):
+            raise BackendError("Ollama returned an invalid chat response")
         self.messages.append({"role": "assistant", "content": content})
         usage = Usage(
-            input_tokens=int(data.get("prompt_eval_count") or 0),
-            output_tokens=int(data.get("eval_count") or 0),
+            input_tokens=prompt_count,
+            output_tokens=eval_count,
             seconds=time.perf_counter() - start,
             calls=1,
         )
@@ -170,11 +202,13 @@ class AnthropicBackend:
         max_tokens: int = 16000,
         fallbacks: bool = True,
         client: Any = None,
+        timeout: float | None = None,
     ):
         if client is None:
             import anthropic
 
-            client = anthropic.Anthropic()  # reads ANTHROPIC_API_KEY or an `ant auth login` profile
+            options = {} if timeout is None else {"timeout": timeout, "max_retries": 0}
+            client = anthropic.Anthropic(**options)
         self.client = client
         self.model = model
         self.effort = effort
@@ -262,6 +296,8 @@ def make_backend(name: str, model: str | None = None, **options: Any) -> Backend
         return OllamaBackend(model=model or "qwen2.5-coder:7b",
                              **{k: v for k, v in options.items() if k in ("host", "num_ctx", "timeout")})
     if name == "anthropic":
-        return AnthropicBackend(model=model or "claude-opus-5-5",
-                                **{k: v for k, v in options.items() if k in ("effort",)})
+        settings = {k: v for k, v in options.items() if k in ("effort", "timeout")}
+        if options.get("strict_limits"):
+            settings.update(max_tokens=4096, fallbacks=False)
+        return AnthropicBackend(model=model or "claude-opus-5-5", **settings)
     raise ValueError(f"unknown backend {name!r} (use 'ollama' or 'anthropic')")
