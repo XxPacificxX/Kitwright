@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "kitwright"
 version = "0.1.0"
-description = "An LLM agent that turns plain-English quantum tasks into Qiskit code, runs it on a simulator, and fixes its own mistakes."
+description = "Structured quantum circuit generation, independent verification, and reproducible evaluation."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -16,7 +16,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "hypothesis>=6.135.1",
+    "sympy>=1.13,<2",
+]
+symbolic = ["sympy>=1.13,<2"]
+audit = ["bandit==1.9.4", "detect-secrets==1.5.0", "pip-audit==2.10.1"]
 
 [project.scripts]
 kitwright = "ketwright.cli:main"

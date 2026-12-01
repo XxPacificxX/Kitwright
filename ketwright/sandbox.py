@@ -7,6 +7,7 @@ environment with API keys and tokens removed.
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -21,7 +22,10 @@ from qiskit import QuantumCircuit, qpy
 
 RUNNER = Path(__file__).with_name("_runner.py")
 DEFAULT_TIMEOUT = 120.0
-_SECRET_HINTS = ("KEY", "TOKEN", "SECRET", "PASSWORD", "CREDENTIAL")
+_RUNTIME_ENV = {"SYSTEMROOT", "WINDIR", "PATH", "TMP", "TEMP", "TMPDIR",
+                "LANG", "LC_ALL", "LC_CTYPE", "LD_LIBRARY_PATH"}
+_MAX_QPY = 8 * 1024**2
+_MAX_RESULT = 64 * 1024
 
 
 @dataclass
@@ -36,13 +40,13 @@ class RunResult:
 
 
 def _child_env() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not any(h in k.upper() for h in _SECRET_HINTS)}
+    env = {k: v for k, v in os.environ.items() if k.upper() in _RUNTIME_ENV}
     env["MPLBACKEND"] = "Agg"  # never open plot windows
     return env
 
 
 def run_code(code: str, timeout: float = DEFAULT_TIMEOUT) -> RunResult:
-    """Execute `code` in a child interpreter and return the `qc` it defines."""
+    """Execute trusted code in a child interpreter and return its circuit."""
     start = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="ketwright-", ignore_cleanup_errors=True) as tmp:
         workdir = Path(tmp)
@@ -53,10 +57,8 @@ def run_code(code: str, timeout: float = DEFAULT_TIMEOUT) -> RunResult:
                 cmd,
                 cwd=workdir,
                 env=_child_env(),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
                 timeout=timeout,
             )
         except subprocess.TimeoutExpired:
@@ -65,15 +67,27 @@ def run_code(code: str, timeout: float = DEFAULT_TIMEOUT) -> RunResult:
 
         result_file = workdir / "result.json"
         if not result_file.exists():
-            detail = (proc.stderr or proc.stdout or "").strip()[-2000:]
-            return RunResult(False, f"The Python process crashed (exit code {proc.returncode}).\n{detail}", "",
+            return RunResult(False, f"The Python process returned no result (exit code {proc.returncode}).", "",
                              None, time.perf_counter() - start)
 
-        result = json.loads(result_file.read_text(encoding="utf-8"))
         circuit = None
-        if result.get("ok"):
-            with open(workdir / "circuit.qpy", "rb") as fh:
-                circuit = qpy.load(fh)[0]
+        try:
+            with result_file.open("rb") as stream:
+                data = stream.read(_MAX_RESULT + 1)
+            if len(data) > _MAX_RESULT:
+                raise ValueError("large result")
+            result = json.loads(data)
+            if not isinstance(result, dict):
+                raise ValueError("invalid result")
+            if result.get("ok"):
+                with (workdir / "circuit.qpy").open("rb") as stream:
+                    qpy_bytes = stream.read(_MAX_QPY + 1)
+                if len(qpy_bytes) > _MAX_QPY:
+                    raise ValueError("large circuit")
+                (circuit,) = qpy.load(io.BytesIO(qpy_bytes))
+        except Exception:
+            return RunResult(False, "The legacy runner returned an unreadable or over-budget artifact.", "",
+                             None, time.perf_counter() - start)
         return RunResult(
             ok=bool(result.get("ok")),
             error=result.get("error"),

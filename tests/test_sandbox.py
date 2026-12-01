@@ -51,3 +51,13 @@ def test_secrets_are_not_passed_to_generated_code(monkeypatch):
     result = run_code("import os\nprint(os.environ.get('ANTHROPIC_API_KEY'))\nfrom qiskit import QuantumCircuit\nqc = QuantumCircuit(1)\n")
     assert result.ok
     assert result.stdout.strip() == "None"
+
+
+
+def test_bounded_python_stdout_and_environment_allowlist(monkeypatch):
+    monkeypatch.setenv("CUSTOM_PRIVATE_SETTING", "sample-private-value")
+    result = run_code('import os; assert os.getenv("CUSTOM_PRIVATE_SETTING") is None\n'
+                      'print("a" * 20000)\n' + GHZ3 + '\nprint("tail")')
+    assert result.ok
+    assert len(result.stdout) == 4000 and result.stdout.endswith("tail\n")
+    assert "sample-private-value" not in result.stdout
