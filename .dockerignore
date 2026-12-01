@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!ketwright/
+!ketwright/*.py
+!kitwright/
+!kitwright/*.py
+!examples/
+!examples/*.json

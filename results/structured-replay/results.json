@@ -1,0 +1,307 @@
+{
+  "fixture": "scripted-replay-v1",
+  "seed": 0,
+  "runs": [
+    {
+      "strategy": "one-shot",
+      "records": [
+        {
+          "task_id": "strict",
+          "public_contract": true,
+          "status": "failed",
+          "stop_reason": "attempt_limit",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.40647059999173507,
+          "solve_seconds": 0.4069972000143025,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": false,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "mathematical"
+          ]
+        },
+        {
+          "task_id": "weak",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.4234899999864865,
+          "solve_seconds": 0.42360999999800697,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": true,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "verified"
+          ]
+        },
+        {
+          "task_id": "unspecified",
+          "public_contract": false,
+          "status": "unverifiable",
+          "stop_reason": "no_verdict",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.4561719999765046,
+          "solve_seconds": 0.4562694000196643,
+          "initial_passed": true,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "verification"
+          ]
+        }
+      ]
+    },
+    {
+      "strategy": "execution",
+      "records": [
+        {
+          "task_id": "strict",
+          "public_contract": true,
+          "status": "failed",
+          "stop_reason": "stagnation",
+          "execution_success": true,
+          "inference_calls": 2,
+          "execution_seconds": 0.34873939998215064,
+          "solve_seconds": 0.34897300001466647,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": false,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "mathematical",
+            "stagnation"
+          ]
+        },
+        {
+          "task_id": "weak",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.4154985999921337,
+          "solve_seconds": 0.41561220001312904,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": true,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "verified"
+          ]
+        },
+        {
+          "task_id": "unspecified",
+          "public_contract": false,
+          "status": "unverifiable",
+          "stop_reason": "no_verdict",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.39421860000584275,
+          "solve_seconds": 0.3943059000011999,
+          "initial_passed": true,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "verification"
+          ]
+        }
+      ]
+    },
+    {
+      "strategy": "mathematical",
+      "records": [
+        {
+          "task_id": "strict",
+          "public_contract": true,
+          "status": "failed",
+          "stop_reason": "stagnation",
+          "execution_success": true,
+          "inference_calls": 2,
+          "execution_seconds": 0.3466834999853745,
+          "solve_seconds": 0.3474632000143174,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": false,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "mathematical",
+            "stagnation"
+          ]
+        },
+        {
+          "task_id": "weak",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.4022446000017226,
+          "solve_seconds": 0.4023901000036858,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": true,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "verified"
+          ]
+        },
+        {
+          "task_id": "unspecified",
+          "public_contract": false,
+          "status": "unverifiable",
+          "stop_reason": "no_verdict",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.4496928000007756,
+          "solve_seconds": 0.4497759999940172,
+          "initial_passed": true,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "verification"
+          ]
+        }
+      ]
+    },
+    {
+      "strategy": "adaptive",
+      "records": [
+        {
+          "task_id": "strict",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 3,
+          "execution_seconds": 0.9209136000135913,
+          "solve_seconds": 0.9211753999989014,
+          "initial_passed": false,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "mathematical",
+            "stagnation",
+            "verified"
+          ]
+        },
+        {
+          "task_id": "weak",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.3724919999949634,
+          "solve_seconds": 0.37260330002754927,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": true,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "verified"
+          ]
+        },
+        {
+          "task_id": "unspecified",
+          "public_contract": false,
+          "status": "unverifiable",
+          "stop_reason": "no_verdict",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.3942970000207424,
+          "solve_seconds": 0.39435539999976754,
+          "initial_passed": true,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "verification"
+          ]
+        }
+      ]
+    },
+    {
+      "strategy": "multi-agent",
+      "records": [
+        {
+          "task_id": "strict",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 3,
+          "execution_seconds": 0.850619300006656,
+          "solve_seconds": 0.8509425999945961,
+          "initial_passed": false,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "mathematical",
+            "stagnation",
+            "verified"
+          ]
+        },
+        {
+          "task_id": "weak",
+          "public_contract": true,
+          "status": "verified",
+          "stop_reason": "verified",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.3646974000148475,
+          "solve_seconds": 0.36483310000039637,
+          "initial_passed": false,
+          "final_passed": false,
+          "false_acceptance": true,
+          "gate_count": 1,
+          "depth": 1,
+          "attempt_categories": [
+            "verified"
+          ]
+        },
+        {
+          "task_id": "unspecified",
+          "public_contract": false,
+          "status": "unverifiable",
+          "stop_reason": "no_verdict",
+          "execution_success": true,
+          "inference_calls": 1,
+          "execution_seconds": 0.3902931999764405,
+          "solve_seconds": 0.3903487999923527,
+          "initial_passed": true,
+          "final_passed": true,
+          "false_acceptance": false,
+          "gate_count": 2,
+          "depth": 2,
+          "attempt_categories": [
+            "verification"
+          ]
+        }
+      ]
+    }
+  ]
+}
