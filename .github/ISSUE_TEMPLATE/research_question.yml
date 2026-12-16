@@ -1,0 +1,16 @@
+name: Question about the paper or results
+description: Ask about a method, a number in the paper, or how to reproduce a result.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Quote the section, table or figure you are asking about where you can.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What you have tried
+      description: Commands you ran, numbers you got, or references you are comparing against.

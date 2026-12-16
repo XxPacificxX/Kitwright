@@ -8,6 +8,8 @@ version = "0.2.0"
 description = "Structured quantum circuit generation, independent verification, and reproducible evaluation."
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = [
     "qiskit>=2.0",
     "qiskit-aer>=0.17",

@@ -6,6 +6,15 @@
 
 <p align="center"><b>Plain-English quantum tasks in, checked Qiskit circuits out.</b></p>
 
+<p align="center">
+  <a href="https://github.com/XxPacificxX/Kitwright/actions/workflows/quality.yml"><img alt="quality" src="https://github.com/XxPacificxX/Kitwright/actions/workflows/quality.yml/badge.svg"></a>
+  <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776ab">
+  <img alt="Qiskit 2.x" src="https://img.shields.io/badge/qiskit-2.x-6929c4">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-green"></a>
+  <a href="docs/kitwright-paper.pdf"><img alt="Paper (PDF)" src="https://img.shields.io/badge/paper-PDF-b31b1b"></a>
+  <a href="CITATION.cff"><img alt="Cite this repository" src="https://img.shields.io/badge/cite-CITATION.cff-blue"></a>
+</p>
+
 Kitwright generates bounded quantum circuits from natural-language tasks. The default mode accepts structured circuit data and checks operator-supplied mathematical criteria independently of the model. Valid candidates can be converted to Qiskit. Offline verification requires no model.
 
 **Paper:** [Execution Feedback Fixes Crashes, Not Physics](docs/kitwright-paper.pdf) is a 10-page write-up (LaTeX source in `paper/`) of the first full evaluation. It covers the method, results, failure analysis and threats to validity.
@@ -144,3 +153,29 @@ Strategies are `one-shot`, `execution`, `mathematical`, `adaptive`, and `multi-a
 The default Ollama endpoint is local. To use Anthropic, supply credentials through the environment or supported account authentication and pass `--backend anthropic --yes` for `run`. Historical and structured `eval` prompt interactively before billed requests unless `--yes` is supplied. The bundled tests and replay use zero inference traffic.
 
 The structured schema covers small coherent circuits. Mid-circuit measurements, classical control, noise, pulse operations, and arbitrary state initialization remain outside this schema. The two module entry points `kitwright` and `ketwright` remain aliases.
+
+## Citing
+
+If you use Kitwright or its benchmark, please cite the paper. GitHub's **Cite this
+repository** button (from [`CITATION.cff`](CITATION.cff)) gives APA and BibTeX entries.
+
+```bibtex
+@misc{koppelmann2026kitwright,
+  author       = {Koppelmann, Michael},
+  title        = {Execution Feedback Fixes Crashes, Not Physics: A Self-Correcting
+                  LLM Agent for Qiskit Code Generation},
+  year         = {2026},
+  howpublished = {\url{https://github.com/XxPacificxX/Kitwright}},
+  note         = {Version 0.2.0}
+}
+```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and tests, [SECURITY.md](SECURITY.md) and the
+[threat model](THREAT_MODEL.md) for how generated code is handled, and the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

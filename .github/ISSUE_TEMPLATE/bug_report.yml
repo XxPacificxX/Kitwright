@@ -1,0 +1,32 @@
+name: Bug report
+description: Something does not run, crashes, or gives a result that looks wrong.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The exact command(s), with any arguments, from the repository root.
+      render: console
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or traceback
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: OS, Python version, and the commit or release you are on.
+      placeholder: "Windows 11, Python 3.12.4, commit abc1234"
+    validations:
+      required: true
