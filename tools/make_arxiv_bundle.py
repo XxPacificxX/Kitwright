@@ -22,9 +22,11 @@ def main(tex_path: str, out_path: str) -> None:
     tex = Path(tex_path).resolve()
     src = tex.read_text(encoding="utf-8")
     # inline \input{...} files so the bundle is a single main.tex
-    src = re.sub(r"\\input\{([^}]+)\}",
-                 lambda m: (tex.parent / (m.group(1) if m.group(1).endswith(".tex") else m.group(1) + ".tex"))
-                 .read_text(encoding="utf-8"), src)
+    def inline(match: re.Match) -> str:
+        name = match.group(1) if match.group(1).endswith(".tex") else match.group(1) + ".tex"
+        return (tex.parent / name).read_text(encoding="utf-8")
+
+    src = re.sub(r"\\input\{([^}]+)\}", inline, src)
     m = re.search(r"\\graphicspath\{((?:\{[^}]*\})+)\}", src)
     search = [tex.parent / d for d in re.findall(r"\{([^}]*)\}", m.group(1))] if m else [tex.parent]
     names = re.findall(r"\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}", src)
@@ -39,11 +41,12 @@ def main(tex_path: str, out_path: str) -> None:
         if m:
             src = src.replace(m.group(0), r"\graphicspath{{figures/}}")
         elif names:
-            src = src.replace(r"\begin{document}", "\\graphicspath{{figures/}}\n\\begin{document}", 1)
+            path_cmd = "\\graphicspath{{figures/}}\n"
+            src = src.replace(r"\begin{document}", path_cmd + r"\begin{document}", 1)
         (work / "main.tex").write_text(src, encoding="utf-8")
         for _ in range(2):
-            r = subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
-                               cwd=work, capture_output=True, text=True, check=False)
+            cmd = ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"]
+            r = subprocess.run(cmd, cwd=work, capture_output=True, text=True, check=False)
             if r.returncode:
                 sys.exit("pdflatex failed:\n" + r.stdout[-3000:])
         out = Path(out_path).resolve()
