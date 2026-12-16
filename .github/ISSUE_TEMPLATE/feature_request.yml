@@ -1,0 +1,16 @@
+name: Feature or experiment proposal
+description: Suggest a new method, experiment, baseline or improvement.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like added or changed, and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: How we would know it works
+      description: The test, reference result or measurement that would confirm it.
