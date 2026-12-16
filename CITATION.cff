@@ -6,3 +6,19 @@ authors:
   - family-names: Koppelmann
     given-names: Michael
 repository-code: "https://github.com/XxPacificxX/Kitwright"
+license: MIT
+version: 0.2.0
+date-released: "2026-12-16"
+abstract: >-
+  An LLM agent that turns plain-English quantum tasks into bounded circuits,
+  checks them with an independent verifier, and exports Qiskit; with a 50-task
+  benchmark of hidden checks.
+preferred-citation:
+  type: article
+  title: "Execution Feedback Fixes Crashes, Not Physics: A Self-Correcting LLM Agent for Qiskit Code Generation"
+  authors:
+    - family-names: Koppelmann
+      given-names: Michael
+  year: 2026
+  status: preprint
+  url: "https://github.com/XxPacificxX/Kitwright/blob/main/docs/kitwright-paper.pdf"

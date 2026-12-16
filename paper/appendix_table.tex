@@ -1,0 +1,58 @@
+\begin{longtable}{lllrlp{5.2cm}}
+\toprule
+Task & First & Final & Att. & Stopped & Final check \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\texttt{ap01\_qaoa\_triangle} & Runs, wrong & Runs, wrong & 1 & said done & state fidelity 0.068254 \\
+\texttt{ap02\_amplitude\_encoding} & Crash & Crash & 4 & round limit & script failed: qiskit.exceptions.QiskitError: 'S \\
+\texttt{ap03\_angle\_encoding} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{ap04\_bitflip\_recovery} & Runs, wrong & Runs, wrong & 1 & said done & fidelity of qubits [0]: 0.742700 \\
+\texttt{ap05\_phaseflip\_encode} & Runs, wrong & Runs, wrong & 4 & round limit & state fidelity 0.226062 \\
+\texttt{ms01\_grover3\_101} & Runs, wrong & Runs, wrong & 1 & said done & P('101') = 0.771 \textless{} 0.9 (top: '101': 0.771, '010' \\
+\texttt{ms02\_grover2\_11} & Crash & Crash & 4 & round limit & script failed: TypeError: GroverOperator.\_\_init\_ \\
+\texttt{ms03\_grover4\_1011} & Crash & Crash & 4 & round limit & script failed: TypeError: GroverOperator.\_\_init\_ \\
+\texttt{ms04\_bernstein\_vazirani\_1011} & Runs, wrong & Runs, wrong & 4 & round limit & total variation distance 0.936 \\
+\texttt{ms05\_deutsch\_jozsa\_balanced} & Runs, wrong & Runs, wrong & 1 & said done & total variation distance 0.504 \\
+\texttt{ms06\_teleportation} & Runs, wrong & Runs, wrong & 1 & said done & total variation distance 0.249 \\
+\texttt{ms07\_superdense\_coding} & Runs, wrong & Runs, wrong & 4 & round limit & total variation distance 1.000 \\
+\texttt{ms08\_qpe\_t\_gate} & Crash & Runs, wrong & 2 & said done & P('001') = 0.019 \textless{} 0.95 (top: '100': 0.425, '110 \\
+\texttt{ms09\_qpe\_phase\_3\_8} & Crash & Runs, wrong & 2 & said done & P('011') = 0.000 \textless{} 0.95 (top: '100': 0.844, '000 \\
+\texttt{ms10\_qrng3} & Pass & Pass & 1 & said done & total variation distance 0.014 \\
+\texttt{ms11\_simon\_11} & Runs, wrong & Runs, wrong & 1 & said done & total variation distance 0.500 \\
+\texttt{ms12\_swap\_test} & Runs, wrong & Runs, wrong & 1 & said done & total variation distance 0.250 \\
+\texttt{ms13\_half\_adder} & Pass & Pass & 1 & said done & total variation distance 0.000 \\
+\texttt{ms14\_bell\_measurement} & Runs, wrong & Runs, wrong & 1 & said done & total variation distance 1.000 \\
+\texttt{sp01\_bell\_phi\_plus} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{sp02\_bell\_psi\_minus} & Runs, wrong & Runs, wrong & 1 & said done & state fidelity 0.000000 \\
+\texttt{sp03\_ghz3} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{sp04\_ghz5} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{sp05\_w3} & Runs, wrong & Runs, wrong & 4 & round limit & state fidelity 0.000000 \\
+\texttt{sp06\_uniform4} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{sp07\_basis\_1010} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{sp08\_plus\_i} & Pass & Pass & 1 & said done & state fidelity 1.000000 \\
+\texttt{sp09\_bloch} & Crash & Crash & 4 & round limit & script failed: TypeError: can't multiply sequenc \\
+\texttt{sp10\_dicke42} & Runs, wrong & Runs, wrong & 4 & round limit & state fidelity 0.041667 \\
+\texttt{sp11\_ghz\_minus} & Crash & Runs, wrong & 4 & round limit & state fidelity 0.500000 \\
+\texttt{sp12\_cluster3} & Runs, wrong & Runs, wrong & 1 & said done & state fidelity 0.250000 \\
+\texttt{sp13\_uniform\_0\_to\_4} & Crash & Runs, wrong & 4 & round limit & expected 3 qubits, got 4 \\
+\texttt{sp14\_split\_bell} & Crash & Pass & 4 & round limit & state fidelity 1.000000 \\
+\texttt{sp15\_product\_mixed} & Runs, wrong & Runs, wrong & 4 & round limit & state fidelity 0.000000 \\
+\texttt{un01\_qft3} & Crash & Runs, wrong & 2 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 0.153093 \\
+\texttt{un02\_iqft4} & Crash & Runs, wrong & 2 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 0.250000 \\
+\texttt{un03\_swap\_from\_cx} & Pass & Pass & 1 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 1.000000 \\
+\texttt{un04\_toffoli\_clifford\_t} & Crash & Crash & 4 & round limit & script failed: ImportError: cannot import name ' \\
+\texttt{un05\_cz\_from\_h\_cx} & Runs, wrong & Runs, wrong & 1 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 0.250000 \\
+\texttt{un06\_ch\_from\_ry\_cx} & Crash & Runs, wrong & 4 & round limit & uses gates outside the allowed set ['cx', 'ry']: \\
+\texttt{un07\_iswap} & Crash & Runs, wrong & 3 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 0.250000 \\
+\texttt{un08\_controlled\_s} & Runs, wrong & Runs, wrong & 1 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 0.790569 \\
+\texttt{un09\_increment3} & Crash & Crash & 4 & round limit & script failed: IndexError: list index out of ran \\
+\texttt{un10\_cyclic\_shift3} & Runs, wrong & Runs, wrong & 1 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 0.250000 \\
+\texttt{un11\_phase\_oracle\_110} & Crash & Crash & 4 & round limit & script failed: qiskit.circuit.exceptions.Circuit \\
+\texttt{un12\_diffusion3} & Crash & Crash & 4 & round limit & script failed: AttributeError: 'int' object has  \\
+\texttt{un13\_crx\_decomposed} & Crash & Crash & 4 & round limit & script failed: ImportError: cannot import name ' \\
+\texttt{un14\_fredkin} & Pass & Pass & 1 & said done & \textbar{}Tr(U\_ref\^{}dag U)\textbar{}/d = 1.000000 \\
+\texttt{un15\_zz\_evolution} & Crash & Crash & 4 & round limit & script failed: ImportError: cannot import name ' \\
+\texttt{un16\_trotter\_step} & Runs, wrong & Runs, wrong & 1 & said done & ValueError: the circuit has unbound parameters:  \\
+\end{longtable}

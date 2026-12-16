@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kitwright"
-version = "0.1.0"
+version = "0.2.0"
 description = "Structured quantum circuit generation, independent verification, and reproducible evaluation."
 readme = "README.md"
 requires-python = ">=3.11"

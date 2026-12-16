@@ -8,7 +8,7 @@
 
 Kitwright generates bounded quantum circuits from natural-language tasks. The default mode accepts structured circuit data and checks operator-supplied mathematical criteria independently of the model. Valid candidates can be converted to Qiskit. Offline verification requires no model.
 
-**Paper:** [Execution Feedback Fixes Crashes, Not Physics](docs/kitwright-paper.pdf) is a 15-page write-up of the first full evaluation. It covers the method, results, failure analysis and threats to validity.
+**Paper:** [Execution Feedback Fixes Crashes, Not Physics](docs/kitwright-paper.pdf) is a 10-page write-up (LaTeX source in `paper/`) of the first full evaluation. It covers the method, results, failure analysis and threats to validity.
 
 ## Quick start
 

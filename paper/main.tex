@@ -1,0 +1,219 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{siunitx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\sisetup{group-separator={,},group-minimum-digits=4}
+
+\title{Execution Feedback Fixes Crashes, Not Physics:\\A Self-Correcting LLM Agent for Qiskit Code Generation}
+\author{Michael Koppelmann\\\small\url{https://github.com/XxPacificxX/Kitwright}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Execution feedback is widely used to let language models repair their own code. We test whether it helps on quantum programs, whose typical errors (reversed qubit order, a wrong rotation angle, one Grover iteration too few) still run and only change the resulting state. Kitwright is an agent that turns plain-English quantum tasks into Qiskit circuits, runs them on a simulator, shows the model the resulting statevector, unitary or measurement counts, and lets it revise its answer for up to four attempts. On a 50-task benchmark with hidden, automatically graded checks, a local 7.6-billion-parameter code model (qwen2.5-coder:7b) passed 11 tasks one-shot and 12 with self-correction (22\% vs 24\%; exact McNemar $p=1.0$). Execution feedback repaired crashes, raising the number of scripts that ran from 31 to 40, mostly by fixing invented imports and type errors. It repaired none of the 20 scripts that ran but computed the wrong thing. The model's own completion verdict was the bottleneck: it declared 30 answers correct, of which 19 failed the hidden check, so trusting the agent would have reported 60\% success instead of the measured 24\%. The study is limited to one model in one deterministic run, and we present it as evidence of a mechanism rather than a general rate. We release the agent, the benchmark, the checks and every transcript.
+\end{abstract}
+
+\section{Introduction}
+Quantum programs fail quietly. A circuit with the qubit order reversed, a rotation angle off by a factor of two, or one Grover iteration too few still runs; it simply returns the wrong state. These mistakes are easy for people and language models alike, because the code looks right.
+
+A simulator makes them visible. A statevector, a unitary or a histogram of measurement counts shows what a circuit does, so an agent that runs its own code and reads the result should be able to catch its own mistakes. This paper tests that idea with a small local model of the kind a student can run on a laptop. We ask three questions:
+\begin{description}
+\item[RQ1.] Does a review-and-fix loop driven by simulator output raise the pass rate over a one-shot answer from the same model?
+\item[RQ2.] Which errors does the loop fix, and which does it miss?
+\item[RQ3.] How reliable is the model's own judgement that its answer is correct?
+\end{description}
+Our contributions are:
+\begin{itemize}
+\item Kitwright, an open-source agent with a pluggable model backend (local through Ollama, or Claude through the Anthropic API) and a subprocess sandbox;
+\item a 50-task benchmark with hidden checks of four kinds, each validated against a known-good solution and against plausible wrong answers;
+\item a paired evaluation of one-shot and self-correcting generation on qwen2.5-coder:7b, with an analysis of every failure.
+\end{itemize}
+
+\section{Related work}
+\paragraph{Self-refinement and self-debugging.} Self-Refine~\cite{madaan2023} has a model critique and rewrite its own output; Reflexion~\cite{shinn2023} adds verbal reflections on failed attempts to an agent's memory; Self-Debugging~\cite{chen2023} teaches models to explain and repair code from execution results, often with unit tests. Kitwright's loop follows the same pattern but gives the model no tests, only a description of what the circuit does.
+
+\paragraph{Limits of self-correction and self-verification.} Without outside feedback, models rarely fix their own reasoning and sometimes make it worse~\cite{huang2024}. Self-verification is similarly unreliable on reasoning and planning tasks~\cite{stechly2024}, while correction improves when an external tool supplies the critique~\cite{gou2024} or a learned verifier reranks candidates using execution results~\cite{ni2023}. Model judges also show systematic biases when grading other outputs~\cite{zheng2023}. Our setting falls between these cases: the simulator is an external signal, but deciding whether its output is right is left to the model.
+
+\paragraph{Quantum code generation.} Qiskit HumanEval~\cite{vishwakarma2024} grades model-written Qiskit code with unit tests, and the Qiskit Code Assistant~\cite{dupuis2024} fine-tunes a code model on Qiskit. QCircuitBench~\cite{yang2025} provides a large dataset for benchmarking quantum algorithm design. Recent work post-trains code models with rewards computed by executing circuits on simulators or hardware~\cite{dupuis2025,kheiri2025}, which supports our conclusion that a mechanical check, not the model's own judgement, should decide correctness. Our benchmark is smaller than these and grades the circuit itself, through its state, its unitary or its measurement distribution, rather than through unit tests. Qiskit is described by Javadi-Abhari et al.~\cite{javadi2024}, and the model we test by the Qwen2.5-Coder report~\cite{hui2024}.
+
+\section{System}
+Kitwright runs a write, run, review and fix loop of up to four attempts. The model sees only the execution report; the hidden check runs after the loop ends and never feeds back into it.
+
+\paragraph{Output contract.} The system prompt asks for one Python code block that defines a \texttt{QuantumCircuit} named \texttt{qc}. It must target Qiskit 2.x and must not run simulators, touch files or use the network. The prompt also states Qiskit's bit-order convention and lists a few removed APIs (\texttt{execute}, \texttt{qiskit.Aer}, \texttt{c\_if}, \texttt{cnot}) next to library pieces that still work.
+
+\paragraph{Sandbox.} Each script runs in a fresh, isolated Python process in a temporary folder, with a 120-second timeout and with API keys and tokens removed from its environment. The circuit comes back in Qiskit's QPY format. This contains crashes and hangs, but it is not a security boundary.
+
+\paragraph{Execution report.} If the script failed, the model sees the traceback, trimmed to its own code. If it ran, the model sees the qubit, bit and gate counts and the depth; the final statevector (the 32 largest amplitudes); for circuits of up to 3 qubits, the unitary's action on every basis state; and \num{2000} sampled shots if the circuit measures, with a different seed from the checker's.
+
+\paragraph{Review and stopping.} After each run the model either replies \texttt{VERDICT: DONE} or sends a corrected script. A \texttt{DONE} after a failed run is rejected. The loop stops at a \texttt{DONE} on a script that ran, after four code attempts, or after nine model calls.
+
+\paragraph{Backends.} Kitwright can use a local model through Ollama or Claude through the Anthropic API. This study uses only the local backend.
+
+\section{Benchmark}
+The benchmark has 50 tasks in four categories (Table~\ref{tab:bench}). Each is graded by a hidden check the agent never sees. Every prompt spells out its conventions (bit order, angles, which qubit is measured into which bit), so a careful model can solve every task.
+
+\begin{table}[t]
+\centering
+\caption{Benchmark categories.}\label{tab:bench}
+\begin{tabular}{p{3.2cm}rp{6.2cm}p{3.2cm}}
+\toprule
+Category & Tasks & Examples & Check \\
+\midrule
+State preparation & 15 & Bell states, GHZ on 3 and 5 qubits, W, Dicke, a cluster state, a state from Bloch angles & Statevector fidelity \\
+Unitaries and gate synthesis & 16 & 3-qubit QFT, 4-qubit inverse QFT, Toffoli from Clifford+T, iSWAP from CNOTs, a phase oracle, $e^{-i0.3Z_0Z_1}$, a Trotter step & Unitary equivalence (6 with a restricted gate set) \\
+Algorithms with measurement & 14 & Grover on 2 to 4 qubits, Bernstein--Vazirani, Deutsch--Jozsa, teleportation with feed-forward, phase estimation, Simon, a swap test & Measured distribution \\
+Applications & 5 & QAOA for MaxCut, amplitude and angle encoding, bit-flip and phase-flip codes & Statevector or reduced state \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Checks.} Statevector checks take the final state from $|0\cdots0\rangle$, ignore final measurements and global phase, and require a fidelity of at least $1-10^{-6}$; the qubit count must match the reference. Unitary checks compare the circuit's unitary $U$ with the reference $V$ up to a global phase through the normalised trace overlap
+\begin{equation}
+F_U=\frac{\left|\operatorname{Tr}\left(V^{\dagger}U\right)\right|}{2^{n}},
+\end{equation}
+with the same $1-10^{-6}$ threshold. On gate-restricted tasks, custom gates are opened and their contents checked; library gates are not, so a forbidden gate hidden inside a custom gate still fails. Reduced-state checks allow ancilla qubits, trace them out and require a fidelity of at least 0.9999 for the data qubit; one task uses this check. Distribution checks sample \num{4000} shots with Qiskit Aer (seed 1234). A task passes either by reaching a minimum probability for the right answer (Grover, phase estimation) or by a total variation distance
+\begin{equation}
+\mathrm{TVD}(p,q)=\tfrac12\sum_x\left|p(x)-q(x)\right|
+\end{equation}
+within 0.02 to 0.05 of a target distribution. The measured bitstrings must also have the expected width.
+
+\paragraph{Validating the checks.} Every task has a known-good solution, and all 50 pass their checks. A second test set confirms that 16 plausible wrong answers fail, among them reversed bit order, a QFT without its final swaps, an RZZ angle off by a factor of two, one Grover iteration too few, teleportation without corrections, a forbidden gate hidden in a custom gate, extra measured bits and unbound parameters.
+
+\section{Experimental setup}
+All 50 tasks ran once, on a laptop CPU, with deterministic decoding and up to four code attempts each (Table~\ref{tab:setup}).
+
+\begin{table}[t]
+\centering
+\caption{Experimental settings.}\label{tab:setup}
+\begin{tabular}{ll}
+\toprule
+Setting & Value \\
+\midrule
+Model & qwen2.5-coder:7b (7.6B parameters, 4-bit Q4\_K\_M quantisation) \\
+Server & Ollama 0.40.16, local \\
+Hardware & Windows 11 laptop, 8 logical CPU cores, no GPU \\
+Decoding & temperature 0, seed 0, \num{16384}-token context, at most \num{2048} output tokens per reply \\
+Loop limit & 4 code attempts per task (at most 9 model calls) \\
+Software & Python 3.14.3, Qiskit 2.6.2, Qiskit Aer 0.18.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{One-shot baseline.} The one-shot score is the first reply of each run. The prompt is identical and decoding is deterministic, so that reply is exactly what an agent with no feedback would return. This makes the comparison paired: each task is scored twice from the same run.
+
+\paragraph{Metrics.} A task passes when its final circuit passes the hidden check. We report pass rates with 95\% Wilson score intervals; an exact McNemar test on the tasks whose outcome changed between the two modes; tokens, model time and wall-clock time; and self-check precision, the share of the agent's \texttt{VERDICT: DONE} answers that actually pass.
+
+\paragraph{One interruption.} One model call hung for nearly four hours, most likely while the laptop slept. We discarded that record and re-ran the task (\texttt{ms10\_qrng3}) from scratch.
+
+\section{Results}
+\subsection{RQ1: self-correction added one passing task}
+Self-correction raised the pass count from 11 to 12 of 50 while using 2.9 times as many model calls (Table~\ref{tab:main}). One task changed from fail to pass and none from pass to fail, so the exact McNemar $p$-value is 1.0. The gain came on the second attempt and stopped there: capped at $k$ attempts, the pass rate is 22\% at $k=1$ and 24\% at $k=2$, 3 and 4.
+
+\begin{table}[t]
+\centering
+\caption{One-shot against self-correcting generation on the same 50 tasks.}\label{tab:main}
+\begin{tabular}{lrr}
+\toprule
+Measure & One-shot & Self-correcting \\
+\midrule
+Pass rate & 11/50 (22\%, 95\% CI 13--35\%) & 12/50 (24\%, 95\% CI 14--37\%) \\
+Scripts that run without error & 31/50 & 40/50 \\
+Model calls per task & 1.00 & 2.92 \\
+Input tokens per task & 459 & \num{3032} \\
+Output tokens per task & 136 & 388 \\
+Model time per task & 28.5\,s & 101.8\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+By category, state preparation rose from 6 to 7 of 15; unitaries and gate synthesis (2 of 16), algorithms with measurement (2 of 14) and applications (1 of 5) did not change. The model passed what it can copy from a textbook: Bell $\Phi^+$, GHZ on 3 and 5 qubits, a uniform superposition, a basis state, $|{+i}\rangle$, SWAP from three CNOTs, a Fredkin gate, a random number generator, a half adder and angle encoding. It failed nearly everything that needs a calculation, such as exact angles, QFT phases, Grover iteration counts, the bit order of phase estimation and decompositions into a restricted gate set. The whole run used \num{151619} evaluated input tokens and \num{19390} output tokens, 85 minutes of model time and 88 minutes of wall-clock time.
+
+\subsection{RQ2: the loop repaired crashes and nothing else}
+Every task whose outcome changed started as a crash. Of the 19 first-attempt crashes, the loop got 9 running, and only one of those (\texttt{sp14\_split\_bell}) was also correct. The 20 wrong-but-running scripts stayed wrong: the model approved 14 of them at its first review and failed to fix the other 6 within four attempts.
+
+\paragraph{Crashes come from invented APIs.} The model often writes Qiskit that does not exist, and those crashes come with precise error messages, which is why the loop could fix many of them. The most common mistake is importing gate names that do not exist, such as \texttt{from qiskit.circuit import H}, or \texttt{RY} and \texttt{CNOT} from the gate library; Qiskit's classes are \texttt{HGate}, \texttt{RYGate} and \texttt{CXGate} in \texttt{qiskit.circuit.library}, and the circuit methods \texttt{qc.h} and \texttt{qc.ry} need no import. One script imported \texttt{QFTGate} from \texttt{qiskit.circuit} even though the system prompt names the right module. In 7 of their 8 attempts, the 2-qubit and 4-qubit Grover tasks crashed because they passed \texttt{GroverOperator} an argument it does not accept.
+
+\paragraph{Retries repeat themselves.} In 15 of the 20 tasks that used all four attempts, the model sent the identical script on its second, third and fourth attempts. Across those 20 tasks it produced only 2.0 distinct scripts in four attempts on average. With deterministic decoding and nearly the same feedback each round, a retry adds little.
+
+\subsection{RQ3: the self-check is confident and wrong}
+The model's \texttt{VERDICT: DONE} was right 11 times in 30 (37\%). It never rejected a correct answer: all 11 one-shot passes were confirmed at the first review. But it also approved 19 wrong answers, often against clear evidence in the report it had just read:
+\begin{itemize}
+\item \emph{Grover search for $|101\rangle$.} It used one iteration instead of two. The report showed $P(101)=0.77$, while the optimal two iterations give about 0.95.
+\item \emph{Teleportation.} The $X$ and $Z$ corrections were tied to the wrong measured bits. The report showed the teleported qubit measuring 0 and 1 equally often; $R_Y(\pi/3)|0\rangle$ should measure 1 only a quarter of the time.
+\item \emph{Bell state $\Psi^-$.} The model built $\Phi^+=(|00\rangle+|11\rangle)/\sqrt2$. The report listed exactly those two amplitudes, and the model still said \texttt{DONE}.
+\item \emph{3-qubit QFT.} The script applied a QFT, then its inverse, then a swap. The report showed each basis state mapped to a single basis state, with none of the Fourier phases.
+\end{itemize}
+
+\section{Discussion}
+The loop helps with errors the simulator names and does not help with errors the model has to work out. A traceback says what broke and on which line; a wrong statevector says nothing about why it is wrong. To notice that 0.77 is too low for a 3-qubit Grover search, the model must first work out that the right answer is about 0.95, the same reasoning it got wrong when it wrote the code. This matches the literature: self-correction works when an outside signal judges the output~\cite{gou2024,ni2023} and fails when the model is its own judge~\cite{huang2024,stechly2024}. Running the code on a simulator gives the model better evidence, but it does not judge the result.
+
+Four design changes follow.
+\begin{enumerate}
+\item \emph{Turn checks into code.} Have the model state the expected result (probabilities, the target state, the action on a basis state) before it sees the output, and let the harness compare the two mechanically. A mismatch becomes an error message, the kind of signal the loop already handles well.
+\item \emph{Break repetition.} At temperature 0, a retry after the same feedback produced the same script in 15 of 20 cases. Sampling at a higher temperature or varying the retry prompt would at least explore new answers.
+\item \emph{Separate the writer from the reviewer.} A stronger model, or a different prompt, could review what a cheaper model wrote.
+\item \emph{Never trust the agent's own score.} Its \texttt{VERDICT: DONE} would have reported 60\% success; the hidden checks show 24\%. Any claim about an agent like this needs an independent grader.
+\end{enumerate}
+The current Kitwright release implements the first and fourth changes: the model now returns a structured circuit, and a separate verifier evaluates it against an operator-supplied mathematical contract, so acceptance no longer depends on the model's verdict. Evaluating that design across several models is the subject of follow-up work.
+
+\section{Threats to validity}
+\begin{itemize}
+\item \emph{One model, one run.} With temperature 0, each task has a single trajectory. A different model, or sampling, could behave differently. The results show a mechanism rather than a general rate.
+\item \emph{Sample size.} Fifty tasks give confidence intervals about 11 points wide on each side, so only a large change would be significant.
+\item \emph{Author-written tasks.} The tasks are textbook circuits that the author wrote and checked. They do not represent research code, and their prompts spell out conventions that real users often leave implicit. Because they are textbook circuits, they may also appear in the model's training data.
+\item \emph{Prompt hints.} The system prompt names several Qiskit 2.x API changes. Both modes get the same prompt, so the comparison is fair, but absolute pass rates depend on it.
+\item \emph{What the agent sees.} The execution report shows at most 32 statevector amplitudes, and a unitary's action only for circuits of up to 3 qubits. A richer report might help a reviewer, although the model ignored clear evidence even on small circuits.
+\item \emph{Token counts.} Ollama reports the tokens it actually evaluated and reuses a cached prompt prefix, so later rounds look cheaper than they would through a billed API.
+\item \emph{Sampling noise.} Distribution checks use \num{4000} shots, so the standard error of any probability is at most 0.8 percentage points, well inside every tolerance.
+\end{itemize}
+
+\section{Conclusion}
+On a laptop, a 7B code model with a simulator in the loop fixes its crashes but not its physics. Self-correction turned 9 crashing scripts into running ones and only one into a correct one, and the model approved 19 wrong answers as done. A simulator gives a model the evidence it needs, but a small model cannot yet use that evidence to judge its own answers; correctness has to be decided by a mechanical check.
+
+\section*{Reproducibility}
+The code, the tasks, the checks and every transcript are at \url{https://github.com/XxPacificxX/Kitwright}. The results above were produced at commit \texttt{de6fa37} and are stored in \texttt{results/ollama-qwen2.5-coder-7b/}. The unit tests use a scripted model and make no model or API calls. To reproduce with the current release, use the legacy review mode in an isolated environment:
+\begin{verbatim}
+ollama pull qwen2.5-coder:7b
+python -m kitwright check-refs
+python -m kitwright eval --mode review --trusted-legacy-code
+python -m kitwright report results/ollama-qwen2.5-coder-7b
+\end{verbatim}
+\texttt{python paper/make\_tables.py} regenerates the appendix table from the archived results.
+
+\section*{Use of AI tools}
+The software and this manuscript were developed with the help of Claude Code (Anthropic), used for code generation, testing and drafting. The author directed the work, reviewed the code, results and text, and takes full responsibility for the content.
+
+\begin{thebibliography}{99}\small
+\bibitem{chen2023} X.~Chen, M.~Lin, N.~Sch\"arli, and D.~Zhou. Teaching large language models to self-debug. arXiv:2304.05128, 2023.
+\bibitem{dupuis2024} N.~Dupuis, L.~Buratti, S.~Vishwakarma, A.~Viudes Forrat, et al. Qiskit Code Assistant: training LLMs for generating quantum computing code. arXiv:2405.19495, 2024.
+\bibitem{dupuis2025} N.~Dupuis, A.~Tiwari, Y.~Mroueh, D.~Kremer, et al. Quantum verifiable rewards for post-training Qiskit code assistant. arXiv:2508.20907, 2025.
+\bibitem{gou2024} Z.~Gou, Z.~Shao, Y.~Gong, Y.~Shen, Y.~Yang, N.~Duan, and W.~Chen. CRITIC: large language models can self-correct with tool-interactive critiquing. In \emph{ICLR}, 2024. arXiv:2305.11738.
+\bibitem{huang2024} J.~Huang, X.~Chen, S.~Mishra, et al. Large language models cannot self-correct reasoning yet. In \emph{ICLR}, 2024. arXiv:2310.01798.
+\bibitem{hui2024} B.~Hui, J.~Yang, Z.~Cui, et al. Qwen2.5-Coder technical report. arXiv:2409.12186, 2024.
+\bibitem{javadi2024} A.~Javadi-Abhari, M.~Treinish, K.~Krsulich, et al. Quantum computing with Qiskit. arXiv:2405.08810, 2024.
+\bibitem{kheiri2025} K.~Kheiri, A.~Aamir, A.~Miranskyy, C.~Ding, et al. QSpark: towards reliable Qiskit code generation. arXiv:2507.12642, 2025.
+\bibitem{madaan2023} A.~Madaan, N.~Tandon, P.~Gupta, et al. Self-Refine: iterative refinement with self-feedback. arXiv:2303.17651, 2023.
+\bibitem{ni2023} A.~Ni, S.~Iyer, D.~Radev, V.~Stoyanov, W.~Yih, S.~I. Wang, and X.~V. Lin. LEVER: learning to verify language-to-code generation with execution. In \emph{ICML}, 2023. arXiv:2302.08468.
+\bibitem{shinn2023} N.~Shinn, F.~Cassano, E.~Berman, et al. Reflexion: language agents with verbal reinforcement learning. arXiv:2303.11366, 2023.
+\bibitem{stechly2024} K.~Stechly, K.~Valmeekam, and S.~Kambhampati. On the self-verification limitations of large language models on reasoning and planning tasks. arXiv:2402.08115, 2024.
+\bibitem{vishwakarma2024} S.~Vishwakarma, F.~Harkins, S.~Golecha, et al. Qiskit HumanEval: an evaluation benchmark for quantum code generative models. arXiv:2406.14712, 2024.
+\bibitem{yang2025} R.~Yang, Z.~Wang, Y.~Gu, T.~Chen, et al. QCircuitBench: a large-scale dataset for benchmarking quantum algorithm design. In \emph{NeurIPS Datasets and Benchmarks Track}, 2025. arXiv:2410.07961.
+\bibitem{zheng2023} L.~Zheng, W.-L. Chiang, Y.~Sheng, et al. Judging LLM-as-a-judge with MT-Bench and Chatbot Arena. In \emph{NeurIPS Datasets and Benchmarks Track}, 2023. arXiv:2306.05685.
+\end{thebibliography}
+
+\appendix
+\section{Per-task results}
+Twelve of the 50 tasks pass at the end. Only one, \texttt{sp14\_split\_bell}, changed outcome: a crash on the first attempt, a pass on the fourth. ``Runs, wrong'' means the script ran but failed its check.
+\begin{small}
+\input{appendix_table.tex}
+\end{small}
+\end{document}
