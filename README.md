@@ -39,6 +39,40 @@ A result is `verified` when every check passes, `failed` when a check fails or n
 
 See the [format and architecture](docs/architecture.md), [security guidance](SECURITY.md), and [upgrade report](reports/KITWRIGHT_UPGRADE_REPORT.md).
 
+## Architecture
+
+~~~mermaid
+flowchart LR
+  T[Task] --> M[Model conversation]
+  M --> P[Strict JSON parser]
+  P --> W[Resource-limited verification worker]
+  C[Operator public contract] --> W
+  W --> R[Status and check metrics]
+  R -->|Selected public diagnostics| M
+  P --> Q[Qiskit conversion]
+  Q -->|After generation| H[Private benchmark grader]
+~~~
+
+The model proposes a circuit as JSON. A strict parser rejects anything outside the bounded gate
+vocabulary, and a separate worker checks the candidate against an operator-written contract
+(state, probabilities, unitary, exact symbolic, entanglement or construction constraints)
+without Qiskit and without running model-written code. Only selected public diagnostics go back
+to the model for repair. The private benchmark grader runs after generation, so it can never
+steer a retry.
+
+| Module | Role |
+| --- | --- |
+| [`structured.py`](ketwright/structured.py) | Generation and repair loop against a public contract. |
+| [`circuit.py`](ketwright/circuit.py) | Strict, non-executable circuit format and conversion to Qiskit. |
+| [`verification.py`](ketwright/verification.py) | Independent numerical and exact checks of contracts. |
+| [`worker.py`](ketwright/worker.py) | Wall-clock bounded execution of the data-only verifier. |
+| [`backends.py`](ketwright/backends.py) | Local models through Ollama, or Claude through the Anthropic API. |
+| [`experiment.py`](ketwright/experiment.py), [`checks.py`](ketwright/checks.py) | Benchmark grading kept outside the generation loop. |
+| [`cli.py`](ketwright/cli.py) | `python -m kitwright` commands. |
+
+The [format and architecture guide](docs/architecture.md) specifies the circuit and contract
+schema, tolerances and reproducibility settings.
+
 ## Historical Python baseline
 
 The following transcript and research results describe the pre-upgrade Python baseline. To reproduce the baseline with the current CLI, use `--mode review --trusted-legacy-code` in an isolated environment. See [legacy execution guidance](SECURITY.md#running-legacy-python).
